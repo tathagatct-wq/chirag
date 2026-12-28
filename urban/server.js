@@ -74,6 +74,7 @@ async function init() {
       }
     };
   }
+  await transact(require("./collection"), true);
   app.listen(+process.env.PORT || 3100, "127.0.0.1", () =>
     console.log(
       "Open http://127.0.0.1:" +
@@ -136,7 +137,91 @@ api("post", "logout", (_, r) => {
   return true;
 });
 api("get", "shop", (_, r) =>
-  transact((s) => ({ products: s.products, admin: !!r.session.admin })),
+  transact((s) => {
+    const sales = new Map();
+    for (const o of s.orders)
+      if (o.status !== "Cancelled")
+        for (const l of o.lines)
+          sales.set(l.id, (sales.get(l.id) || 0) + l.qty);
+    const top = s.products
+      .filter((p) => p.featured && p.stock)
+      .sort(
+        (a, b) =>
+          (sales.get(b.id) || 0) - (sales.get(a.id) || 0) ||
+          Number(a.id.startsWith("range-")) - Number(b.id.startsWith("range-")),
+      )
+      .map((p) => p.id);
+    return {
+      products: s.products,
+      settings: s.settings,
+      top,
+      admin: !!r.session.admin,
+    };
+  }),
+);
+api("get", "admin/enquiries", () => transact((s) => s.enquiries));
+const emailOK = (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+api("post", "admin/settings", (b) =>
+  transact((s) => {
+    const email = field(b.email, 150, 0),
+      phone = field(b.phone, 25, 0);
+    check(emailOK(email), "Enter a valid email address");
+    check(
+      !phone ||
+        (/^\+?[\d ()-]+$/.test(phone) &&
+          /^\d{7,15}$/.test(phone.replace(/\D/g, ""))),
+      "Enter a valid phone number",
+    );
+    s.settings = {
+      address: field(b.address, 300),
+      hours: field(b.hours, 120),
+      returns: field(b.returns, 1500),
+      phone,
+      email,
+    };
+    return true;
+  }, true),
+);
+const requests = new Map();
+api("post", "enquiry", (b, req) => {
+  const now = Date.now();
+  for (let [ip, values] of requests)
+    if (values.at(-1) < now - 60000) requests.delete(ip);
+  const recent = (requests.get(req.ip) || []).filter((t) => now - t < 60000);
+  check(
+    recent.length < 8,
+    "Please wait a minute before sending another enquiry.",
+    429,
+  );
+  requests.set(req.ip, [...recent, now]);
+  const email = field(b.email, 150, 0),
+    phone = field(b.phone, 10);
+  check(
+    emailOK(email) && /^[6-9]\d{9}$/.test(phone),
+    "Check your email and 10-digit mobile number.",
+  );
+  const ticket = {
+    id: id().slice(0, 12).toUpperCase(),
+    date: new Date(),
+    name: field(b.name, 80, 2),
+    phone,
+    email,
+    message: field(b.message, 1200, 3),
+    source: ["Chat", "Product"].includes(b.source) ? b.source : "Contact",
+    status: "New",
+  };
+  return transact((s) => {
+    s.enquiries.unshift(ticket);
+    return { id: ticket.id };
+  }, true);
+});
+api("post", "admin/enquiry", (b) =>
+  transact((s) => {
+    const t = s.enquiries.find((t) => t.id === b.id);
+    check(t && ["New", "In progress", "Resolved"].includes(b.status));
+    t.status = b.status;
+    return true;
+  }, true),
 );
 api("get", "admin/orders", () => transact((s) => s.orders));
 function field(v, max, min = 1) {
@@ -166,11 +251,13 @@ api("post", "admin/product", (b) =>
       price,
       mrp,
       stock,
+      featured: b.featured === true,
     };
     if (/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(image)) {
       const bytes = Buffer.from(image.split(",")[1], "base64");
       check(bytes[0] === 255 && bytes[1] === 216);
       fs.mkdirSync("public/uploads", { recursive: true });
+      p.rect = null;
       p.image = "/uploads/" + id() + ".jpg";
       fs.writeFileSync("public" + p.image, bytes);
     } else {
