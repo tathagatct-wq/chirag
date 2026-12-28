@@ -1,0 +1,6 @@
+node_modules/
+.env
+.private/
+public/shop.js*
+public/uploads/
+.DS_Store
