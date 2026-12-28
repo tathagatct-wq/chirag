@@ -14,11 +14,12 @@ function secret(k) {
 }
 const key = process.env.ADMIN_PASSWORD || secret("admin-key"),
   initial = { products: require("./catalog"), orders: [] };
-let transact;
+let transact, deliveryFor;
 function check(ok, msg = "Please check your details", status = 400) {
   if (!ok) throw Object.assign(new Error(msg), { codeHttp: status });
 }
 async function init() {
+  let pool;
   if (process.env.DEMO === "1") {
     console.log("Using isolated demo storage");
     const file = dir + "/demo.json";
@@ -36,7 +37,7 @@ async function init() {
   } else {
     const env = process.env;
     if (!env.DB_NAME || !env.DB_USER) throw Error("Configure .env first");
-    const pool = require("mysql2/promise").createPool({
+    pool = require("mysql2/promise").createPool({
       host: env.DB_HOST || "127.0.0.1",
       port: +env.DB_PORT || 3306,
       user: env.DB_USER,
@@ -75,6 +76,14 @@ async function init() {
     };
   }
   await transact(require("./collection"), true);
+  deliveryFor = await require("./customers")(pool, api, transact);
+  app.use((e, r, res, next) =>
+    res
+      .status(e.codeHttp || 500)
+      .json({
+        error: e.codeHttp ? e.message : "Request failed. Please retry.",
+      }),
+  );
   app.listen(+process.env.PORT || 3100, "127.0.0.1", () =>
     console.log(
       "Open http://127.0.0.1:" +
@@ -294,13 +303,10 @@ api("post", "admin/status", (b) =>
     return true;
   }, true),
 );
-api("post", "order", (b) =>
-  transact((s) => {
-    const { phone, pin, items } = b;
-    check(
-      /^[6-9]\d{9}$/.test(phone) && /^[1-9]\d{5}$/.test(pin),
-      "Enter an Indian mobile number and PIN code",
-    );
+api("post", "order", async (b, req) => {
+  const delivery = await deliveryFor(req, b.addressId);
+  const { items } = b;
+  return transact((s) => {
     check(Array.isArray(items) && items.length && items.length <= 100);
     let lines = items.map(({ id, qty, price }) => {
       let p = s.products.find((x) => x.id === id);
@@ -320,18 +326,15 @@ api("post", "order", (b) =>
     let o = {
       id: id().slice(0, 12).toUpperCase(),
       date: new Date(),
-      name: field(b.name, 80, 2),
-      address: field(b.address, 350, 8),
-      phone,
-      pin,
+      ...delivery,
       lines,
       total,
       status: "Placed",
     };
     s.orders.unshift(o);
     return { id: o.id, total };
-  }, true),
-);
+  }, true);
+});
 api("post", "track", (b) =>
   transact((s) => {
     const o = s.orders.find(
@@ -340,11 +343,6 @@ api("post", "track", (b) =>
     check(o, "Order not found. Check the order ID and phone number.", 404);
     return { id: o.id, status: o.status, total: o.total, lines: o.lines };
   }),
-);
-app.use((e, r, res, next) =>
-  res
-    .status(e.codeHttp || 500)
-    .json({ error: e.codeHttp ? e.message : "Request failed. Please retry." }),
 );
 init().catch((e) => {
   console.error(e.code || e.message);

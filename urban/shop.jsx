@@ -1,3 +1,4 @@
+import { Auth, Account } from "./account";
 import Admin from "./admin";
 import {
   Header,
@@ -35,7 +36,7 @@ async function api(path, data) {
       : {},
   );
   let value = await r.json();
-  if (!r.ok) throw Error(value.error);
+  if (!r.ok) throw Object.assign(Error(value.error), { status: r.status });
   return value;
 }
 function saved(key, initial) {
@@ -47,6 +48,7 @@ const empty = { name: "", description: "", category: "", image: "" };
 function Store() {
   const [products, P] = state([]),
     [admin, A] = state(false),
+    [customer, setCustomer] = state(null),
     [orders, O] = state([]),
     [tickets, T] = state([]),
     [settings, Settings] = state(null),
@@ -65,7 +67,8 @@ function Store() {
     [err, E] = state("");
   let back = hash === "#admin";
   async function load() {
-    let v = await api("shop");
+    let [v, me] = await Promise.all([api("shop"), api("customer/me")]);
+    setCustomer(me);
     Settings(v.settings);
     Top(v.top);
     P(v.products);
@@ -116,6 +119,10 @@ function Store() {
     try {
       await fn();
     } catch (e) {
+      if (e.status === 401 && customer && !back) {
+        setCustomer(null);
+        open("Sign in", { checkout: modal === "Checkout" });
+      }
       E(e.message);
     } finally {
       W(false);
@@ -183,12 +190,6 @@ function Store() {
       let form = new FormData(e.currentTarget);
       run(async () => {
         let d = Object.fromEntries(form);
-        if (path === "order")
-          d.items = lines.map((p) => ({
-            id: p.id,
-            price: p.price,
-            qty: bag[p.id],
-          }));
         if (path === "admin/product") {
           d.featured = d.featured === "on";
           d.id = item.id;
@@ -214,6 +215,40 @@ function Store() {
       });
     };
   }
+  function place(addressId) {
+    run(async () => {
+      const order = await api("order", {
+        addressId,
+        items: lines.map((p) => ({ id: p.id, price: p.price, qty: bag[p.id] })),
+      });
+      B({});
+      R(order);
+      open("Order placed");
+      await load();
+    });
+  }
+  function signout() {
+    run(async () => {
+      await api("logout", {});
+      setCustomer(null);
+      A(false);
+      O([]);
+      T([]);
+      B({});
+      L([]);
+      R(null);
+      open();
+    });
+  }
+  const accountProps = {
+    customer,
+    setCustomer,
+    api,
+    run,
+    busy,
+    clear: () => E(""),
+    logout: signout,
+  };
   const phone = (
     <input
       required
@@ -321,7 +356,17 @@ function Store() {
       ) : (
         <>
           <Header
-            {...{ open, home, browse, count, likes, cats, settings, jump }}
+            {...{
+              open,
+              home,
+              browse,
+              count,
+              likes,
+              cats,
+              settings,
+              jump,
+              customer,
+            }}
           />
           <main>
             {!modal && error}
@@ -405,11 +450,27 @@ function Store() {
         >
           <aside key={modal} role="dialog" aria-modal="true" aria-label={modal}>
             <div className="row">
-              <h2>{modal}</h2>
+              <h2>{modal === "Sign in" ? "Welcome" : modal}</h2>
               <button aria-label="Close" onClick={() => open()}>
                 <X />
               </button>
             </div>
+            {modal === "Sign in" && (
+              <Auth
+                {...accountProps}
+                checkout={item.checkout}
+                onSuccess={(me) => {
+                  setCustomer(me);
+                  A(false);
+                  O([]);
+                  T([]);
+                  open(item.checkout ? "Checkout" : "My account");
+                }}
+              />
+            )}
+            {modal === "My account" && customer && (
+              <Account {...accountProps} />
+            )}
             {modal === "Search" && (
               <form
                 onSubmit={(e) => {
@@ -475,11 +536,14 @@ function Store() {
             )}
             {modal === "Privacy" && (
               <p>
-                We store the contact details and messages you submit to respond
-                to enquiries. Order details, including the delivery address, are
-                stored to fulfil and track orders. This browser stores your bag
-                and wishlist. Contact the store to request a correction or
-                deletion.
+                We store account identifiers, your profile photo if added and
+                saved delivery addresses. A location pin is optional. When
+                included in an order it stays with that order, even after you
+                change your address. We store the contact details and messages
+                you submit to respond to enquiries. Order details, including the
+                delivery address, are stored to fulfil and track orders. This
+                browser stores your bag and wishlist. Contact the store to
+                request a correction or deletion.
               </p>
             )}
             {modal === "Returns & cancellations" && (
@@ -631,42 +695,30 @@ function Store() {
                   Total <span>{money(sum + fee)}</span>
                 </h3>
                 {modal === "Your bag" ? (
-                  <button className="dark" onClick={() => open("Checkout")}>
+                  <button
+                    className="dark"
+                    onClick={() =>
+                      open(customer ? "Checkout" : "Sign in", {
+                        checkout: true,
+                      })
+                    }
+                  >
                     Checkout <ArrowRight />
                   </button>
+                ) : customer ? (
+                  <Account
+                    {...accountProps}
+                    checkout
+                    place={place}
+                    total={money(sum + fee)}
+                  />
                 ) : (
-                  <form
-                    onSubmit={submit("order", (v) => {
-                      B({});
-                      R(v);
-                      open("Order placed");
-                    })}
+                  <button
+                    className="dark"
+                    onClick={() => open("Sign in", { checkout: true })}
                   >
-                    <input
-                      required
-                      name="name"
-                      placeholder="Full name"
-                      minLength="2"
-                    />
-                    {phone}
-                    <textarea
-                      required
-                      name="address"
-                      minLength="8"
-                      placeholder="House, street, city and state"
-                    />
-                    <input
-                      name="pin"
-                      required
-                      placeholder="PIN code"
-                      pattern="[1-9][0-9]{5}"
-                      inputMode="numeric"
-                    />
-                    <strong>Cash on delivery</strong>
-                    <button disabled={busy} className="dark">
-                      Place order · {money(sum + fee)}
-                    </button>
-                  </form>
+                    Sign in to checkout
+                  </button>
                 )}
               </>
             )}

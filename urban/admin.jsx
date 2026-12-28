@@ -1,3 +1,4 @@
+import { MapLink } from "./account";
 import React, { useState, useEffect } from "react";
 import {
   LayoutDashboard,
@@ -475,6 +476,7 @@ export default function Admin({
                       <p>
                         {o.address} – {o.pin}
                       </p>
+                      <MapLink point={o.location} />
                       {o.lines.map((l) => (
                         <div className="row" key={l.id}>
                           {l.qty} × {l.name}

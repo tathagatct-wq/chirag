@@ -1,3 +1,4 @@
+import { Avatar } from "./account";
 import React, { useState, useRef, useEffect } from "react";
 import {
   ArrowRight,
@@ -60,6 +61,7 @@ export function Logo({ home }) {
   );
 }
 export function Header({
+  customer,
   open,
   home,
   browse,
@@ -131,6 +133,13 @@ export function Header({
           <div className="tools">
             <button aria-label="Search" onClick={go(() => open("Search"))}>
               <Search />
+            </button>
+            <button
+              aria-label={customer ? "My account" : "Sign in or sign up"}
+              title={customer ? "My account" : "Sign in or sign up"}
+              onClick={go(() => open(customer ? "My account" : "Sign in"))}
+            >
+              <Avatar customer={customer} />
             </button>
             <button aria-label="Wishlist" onClick={go(() => browse("Saved"))}>
               <Heart fill={likes.length ? "currentColor" : "none"} />

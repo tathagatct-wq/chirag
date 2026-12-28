@@ -1841,3 +1841,270 @@ aside .photo .tile {
       url(/img/studio.webp);
   }
 }
+.avatar,
+.choosephoto label > span {
+  width: 30px;
+  height: 30px;
+  object-fit: cover;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  background: #ece8ff;
+  color: var(--violet);
+  font-weight: 800;
+}
+.customer {
+  padding: 5px 0 24px;
+}
+.customer .notice,
+.identity {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  color: #341d8b;
+  background: linear-gradient(115deg, #f1edff, #f8f7ff);
+  border-radius: 18px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.customer .notice svg {
+  width: 30px;
+  height: 30px;
+}
+.customer small {
+  margin-top: 6px;
+  display: block;
+  line-height: 1.5;
+  color: var(--gray);
+}
+.customer .switcher {
+  display: flex;
+  padding: 5px;
+  background: #f3f3f8;
+  border-radius: 15px;
+  margin-bottom: 22px;
+}
+.switcher button {
+  flex: 1;
+  padding: 12px;
+  border-radius: 11px;
+}
+.switcher button[aria-pressed="true"] {
+  color: var(--violet);
+  background: white;
+  box-shadow: 0 2px 7px #1e145514;
+}
+.customer .dark {
+  background: var(--violet);
+}
+.customer .dark:hover {
+  background: #3720b1;
+}
+.customer .orline {
+  color: #594992;
+  font-size: 13px;
+  font-weight: 700;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.customer .password {
+  position: relative;
+}
+.password input {
+  padding-right: 50px;
+}
+.password button {
+  position: absolute;
+  right: 3px;
+  width: 44px;
+  top: 6px;
+  bottom: 2px;
+}
+.choosephoto,
+.choosephoto label,
+.editrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.choosephoto label {
+  cursor: pointer;
+  position: relative;
+  color: var(--violet);
+  font-weight: 700;
+}
+.choosephoto label > span,
+.identity .avatar {
+  flex-shrink: 0;
+  width: 68px;
+  height: 68px;
+  font-size: 28px;
+}
+.choosephoto label img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.choosephoto input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+.choosephoto label:focus-within {
+  outline: 2px solid var(--violet);
+}
+.choosephoto button {
+  font-size: 12px;
+  color: var(--gray);
+}
+.customer .identity > div {
+  min-width: 0;
+}
+.customer .identity .avatar {
+  background: white;
+}
+.accountmenu button {
+  width: 100%;
+  padding: 20px 2px;
+  border-bottom: 1px solid var(--border);
+  gap: 14px;
+  justify-content: start;
+}
+.accountmenu button svg:first-child {
+  color: var(--violet);
+}
+.accountmenu button svg:nth-child(2) {
+  margin-left: auto;
+}
+.customer .back {
+  align-self: start;
+  color: var(--violet);
+  font-size: 14px;
+}
+.customer h3 {
+  margin: 16px 0 12px;
+  font-size: 19px;
+  letter-spacing: -0.04em;
+}
+.customer form h3 {
+  margin: 0;
+}
+.customer .geopin {
+  border-radius: 15px;
+  background: #f6f5fc;
+  padding: 16px;
+}
+.geopin .row {
+  margin-top: 10px;
+  font-size: 12px;
+}
+.maplink {
+  font-size: 13px;
+  color: var(--violet);
+  justify-content: start;
+  gap: 5px;
+}
+.maplink svg,
+.editrow svg {
+  width: 16px;
+}
+.customer .delivery {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  margin: 14px 0;
+  padding: 17px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.delivery label {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  cursor: pointer;
+}
+.delivery label input {
+  margin: 4px 0 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--violet);
+  flex: none;
+}
+.delivery label > div {
+  min-width: 0;
+}
+.delivery .default {
+  background: #eee9ff;
+  color: var(--violet);
+  border-radius: 30px;
+  margin-left: 10px;
+  font-weight: 700;
+  font-size: 11px;
+  padding: 3px 9px;
+}
+.delivery.chosen {
+  background: #fbfaff;
+  border-color: var(--violet);
+}
+.delivery p {
+  font-size: 14px;
+  margin: 6px 0;
+}
+.editrow {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-top: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 13px;
+}
+.addaddress {
+  width: 100%;
+  border-radius: 14px;
+  padding: 14px;
+  background: #f0edff;
+  color: var(--violet);
+}
+aside [role="alert"] {
+  background: #fff0ed;
+  padding: 12px 15px;
+  border-radius: 12px;
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 0 0 6px white;
+}
+@media (max-width: 970px) {
+  header .tools {
+    gap: 15px;
+  }
+}
+@media (max-width: 500px) {
+  header .tools {
+    gap: 11px;
+  }
+  header .tools .avatar {
+    width: 25px;
+    height: 25px;
+  }
+  header > .row {
+    gap: 10px;
+  }
+  .choosephoto {
+    gap: 8px;
+  }
+  .choosephoto label {
+    gap: 9px;
+  }
+}
+@media (max-width: 370px) {
+  header .tools button[aria-label="Wishlist"] {
+    display: none;
+  }
+  header .tools {
+    gap: 10px;
+  }
+}
