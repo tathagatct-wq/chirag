@@ -50,7 +50,7 @@ export function DispatchSettings({ settings: s }) {
         </h3>
         <p>
           Use the shop’s registered bank details. Check each credit in your bank
-          app before confirming an order. Clear both fields to pause new
+          app before confirming an order. Clear both fields to pause new UPI
           payments.
         </p>
         <div className="pair">
@@ -422,6 +422,7 @@ function DeliveryTime({ o, settings: s, api, run, busy, change }) {
   );
 }
 export function AdminOrder({
+  showProfile,
   o,
   riders,
   busy,
@@ -432,8 +433,22 @@ export function AdminOrder({
   go,
 }) {
   const rider = riders.find((r) => r.id === o.riderId);
+  const collect = o.payment === "cod" && !!o.confirmedAt;
   const review = o.status === "Payment review";
   function status(status) {
+    if (status === "Delivered" && collect) {
+      if (
+        confirm(
+          "Confirm delivery and collection of " + money(o.total) + " in full?",
+        )
+      )
+        change(
+          "status",
+          { id: o.id, status, cashCollected: o.total },
+          "Delivered · COD collected",
+        );
+      return;
+    }
     const msg =
       status === "Cancelled" && o.paidAt
         ? "Cancel this order and restore stock? You must refund the customer separately."
@@ -469,6 +484,14 @@ export function AdminOrder({
             #{o.id} · {ist(o.date)}
           </small>
           <h3>{o.name}</h3>
+          {o.customerId && (
+            <button
+              className="accent profileShortcut"
+              onClick={() => showProfile(o.customerId)}
+            >
+              Customer profile <ArrowUpRight />
+            </button>
+          )}
         </div>
         <span className={"pill " + o.status.split(" ")[0]}>{o.status}</span>
       </div>
@@ -486,7 +509,11 @@ export function AdminOrder({
               ? o.paidAt
                 ? "UPI verified · " + ist(o.paidAt)
                 : "UPI · Not confirmed"
-              : "Cash on delivery · Legacy order"}
+              : o.cashCollectedAt
+                ? "COD collected · " + ist(o.cashCollectedAt)
+                : collect && o.status !== "Cancelled"
+                  ? "COD · Collect " + money(o.total) + " at delivery"
+                  : "Cash on delivery"}
           </small>
         </div>
         <div>
@@ -699,7 +726,7 @@ export function AdminOrder({
                 onClick={() => status("Delivered")}
               >
                 <Check />
-                Mark delivered
+                {collect ? "Confirm COD & delivery" : "Mark delivered"}
               </button>
             )}
             <button

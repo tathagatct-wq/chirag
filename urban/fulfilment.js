@@ -1,3 +1,4 @@
+const { methods } = require("./payments");
 const { randomBytes } = require("node:crypto");
 const id = () => randomBytes(8).toString("hex").toUpperCase();
 const minute = 60000;
@@ -47,8 +48,8 @@ function config(b, prev) {
   };
 }
 // India has a fixed UTC+05:30 offset. The host machine can use any time zone.
-function shipTime(paidAt, settings) {
-  const d = new Date(paidAt + 330 * minute);
+function shipTime(confirmedAt, settings) {
+  const d = new Date(confirmedAt + 330 * minute);
   const hhmm = d.toISOString().slice(11, 16);
   if (
     (!d.getUTCDay() && settings.sunday !== "open") ||
@@ -56,7 +57,7 @@ function shipTime(paidAt, settings) {
     hhmm > "18:00"
   )
     return null;
-  return paidAt + 30 * minute;
+  return confirmedAt + 30 * minute;
 }
 function cancel(s, o, reason) {
   check(active(o) || pending(o), "This order is already closed.", 409);
@@ -84,7 +85,7 @@ function advance(s, now = Date.now()) {
       );
       changed = true;
     } else if (
-      o.paidAt &&
+      (o.paidAt || (o.payment === "cod" && o.confirmedAt)) &&
       ["Placed", "Packed"].includes(o.status) &&
       o.shipAt &&
       now >= o.shipAt &&
@@ -121,6 +122,7 @@ function tracking(s, o, owner = false) {
     reason,
     refund,
     paidAt,
+    cashCollectedAt,
     expiresAt,
     automatic,
     shippedAt,
@@ -138,6 +140,7 @@ function tracking(s, o, owner = false) {
     reason,
     refund,
     paidAt,
+    cashCollectedAt,
     expiresAt,
     automatic,
     shippedAt,
@@ -161,10 +164,16 @@ function tracking(s, o, owner = false) {
   return result;
 }
 function reserve(s, b, delivery, now = Date.now()) {
-  check(b.payment === "upi", "Only prepaid UPI orders are accepted.");
+  check(["cod", "upi"].includes(b.payment), "Select a payment method.");
+  const allowed = methods(s, delivery.customerId);
+  const cod = b.payment === "cod";
+  check(
+    !cod || allowed.cod,
+    "Cash on delivery is unavailable for this account. Review your payment options.",
+  );
   const { upi, payee } = s.settings;
   check(
-    upi && payee,
+    cod || allowed.upi,
     "UPI checkout is not set up yet. Contact the store.",
     409,
   );
@@ -213,11 +222,19 @@ function reserve(s, b, delivery, now = Date.now()) {
     subtotal,
     discount,
     total,
-    payment: "upi",
-    upi,
-    payee,
-    status: "Awaiting payment",
-    expiresAt: now + 30 * minute,
+    payment: b.payment,
+    ...(cod
+      ? {
+          status: "Placed",
+          confirmedAt: now,
+          shipAt: shipTime(now, s.settings),
+        }
+      : {
+          upi,
+          payee,
+          status: "Awaiting payment",
+          expiresAt: now + 30 * minute,
+        }),
   };
   s.orders.unshift(o);
   return tracking(s, o, true);
@@ -303,6 +320,7 @@ function register(api, transact, { current, deliveryFor }) {
     return transact((s) => ({
       customerId: u.id,
       gift: giftFor(s, u.id),
+      methods: methods(s, u.id),
       orders: s.orders
         .filter((o) => o.customerId === u.id && (active(o) || pending(o)))
         .map((o) => {
@@ -503,7 +521,16 @@ function register(api, transact, { current, deliveryFor }) {
       o.shippedAt = null;
       o.eta = null;
     }
-    if (b.status === "Delivered") o.deliveredAt = Date.now();
+    if (b.status === "Delivered") {
+      if (o.payment === "cod" && o.confirmedAt) {
+        check(
+          b.cashCollected === o.total,
+          "Confirm collection of the full COD amount.",
+        );
+        o.cashCollectedAt = Date.now();
+      }
+      o.deliveredAt = Date.now();
+    }
     o.automatic = false;
     o.status = b.status;
   });

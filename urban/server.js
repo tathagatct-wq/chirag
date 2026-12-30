@@ -15,6 +15,7 @@ function secret(k) {
 const key = process.env.ADMIN_PASSWORD || secret("admin-key"),
   initial = { products: require("./catalog"), orders: [] };
 const fulfilment = require("./fulfilment");
+const payments = require("./payments");
 let transact;
 function check(ok, msg = "Please check your details", status = 400) {
   if (!ok) throw Object.assign(new Error(msg), { codeHttp: status });
@@ -185,7 +186,7 @@ api("get", "shop", (_, r) =>
       verification: require("./otp").channels(),
       products: s.products,
       settings: r.session.admin
-        ? s.settings
+        ? { ...s.settings, ...payments.summary(s) }
         : {
             address: s.settings.address,
             email: s.settings.email,
@@ -193,6 +194,7 @@ api("get", "shop", (_, r) =>
             hours: s.settings.hours,
             returns: s.settings.returns,
             upiReady: !!s.settings.upi,
+            codDefault: payments.methods(s).cod,
           },
       top,
       admin: !!r.session.admin,

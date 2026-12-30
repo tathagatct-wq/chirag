@@ -6,16 +6,25 @@ Start MySQL in XAMPP. Create mobile_ecommerce if it does not exist. Run npm ci. 
  
 First launch initializes urban_shop_v1 and urban_customers_v1 and seeds 16 sample items once. Existing parent app tables are untouched. Orders and catalog are stored together in one transactional InnoDB row designed for small local runs. Uploaded images are stored in public/uploads. Back up both DB and images. DEMO=1 npm start uses separate disposable local JSON data instead. Stop with Ctrl+C. Do not use demo mode for real orders.
 
-## Prepaid orders and delivery
+## Payment options and delivery
 
 Back up the database and uploads, run `npm ci` in this folder, then restart with `npm start`. The existing shop record is upgraded on startup. No SQL import or new credentials are required. Existing COD orders keep their original terms.
 
-1. Open **Admin → Store settings**. Set the shop’s merchant UPI ID and registered payee name. Confirm both with the bank. Until both are saved, new payments are disabled. Set the opening time and Sunday availability separately from the hours displayed in the footer. Save the shop coordinates for delivery estimates.
+### Payment rules
+
+- The initial default is **Prepaid only**. Under **Admin → Store settings** or **Customers**, select **Prepaid + COD** to allow cash on delivery as well. Confirm the change. New and existing customers follow this default unless they have an individual rule.
+- In **Customers** (**Users** on mobile), search by name, mobile or email. Choose **Prepaid only** or **Prepaid + COD** for one customer. The change saves immediately. Choose **Store default** to remove the exception. You can also open a profile from **Orders**.
+- To enforce the same rule for everyone, choose the default first. If exceptions exist, use **Apply default to everyone** and confirm to clear them. Existing orders keep the payment method used at checkout.
+- The server checks the signed-in account again when the order is placed. COD works without a UPI ID and places the order immediately. Collect the displayed amount in full before using **Confirm COD & delivery**. The store records the collection time.
+
+### Fulfilment
+
+1. Open **Admin → Store settings**. Set the shop’s merchant UPI ID and registered payee name. Confirm both with the bank. UPI is available only when both are saved. Set the opening time and Sunday availability separately from the hours displayed in the footer. Save the shop coordinates for delivery estimates.
 2. In **Delivery**, add partners with their permission to show their work number. Edit profiles or mark them off duty to stop new assignments. Reassign or unassign any active deliveries before removing a partner.
 3. A customer can claim ₹99 on the homepage, in My account or in the bag before their first confirmed order. The gift applies automatically once claimed and can be removed and redeemed again before paying. It covers up to ₹99 of merchandise. Shipping uses the original subtotal. One gift per account. An unpaid cancellation restores eligibility. A confirmed purchase ends eligibility even if later refunded.
 4. The shop reserves stock for 30 minutes while the customer pays by UPI QR, app link or ID. My orders resumes checkout. After submission of a 12-digit UPI reference the reservation stays in **Payment review** until staff check it. Match the amount, reference and beneficiary against the actual bank credit. Only then use **Confirm bank credit** in Orders. Reject an invalid reference to release stock. If a payment arrives after expiry, reconcile it with the customer before any further payment. The app never checks a bank account or moves money on its own. For cancelled, paid orders send the refund externally before using **Mark refund sent**.
 5. Under **Orders**, assign an available partner, open directions or set a delivery time, and choose **Share ETA**. With both pins, **Calculate ETA** uses the configured OSRM driving route. Without a routing server it shows an approximate straight-line distance and estimates driving time with a 1.35 distance multiplier and 20 km/h, minimum five minutes. With either pin missing, check directions and enter the time manually in IST. Estimates assume departure at scheduled dispatch or now if later. There is no live traffic or rider GPS tracking. Review the time before sharing.
-6. By default, orders accepted between 9 am and 6 pm IST Monday to Saturday switch to **Shipped** 30 minutes after bank confirmation. Outside the window staff dispatch manually. **Pause** prevents automatic shipping and clears a previously shared arrival time. Resuming after the deadline makes the order due immediately. Automatic updates state that pickup is pending until staff confirm handover. Use **Return to packed** for a delay or **Mark delivered** on receipt. Scheduled changes are stored with each order and applied on restart, at reads and by a background check every 15 seconds.
+6. By default, orders accepted between 9 am and 6 pm IST Monday to Saturday switch to **Shipped** 30 minutes after UPI confirmation or COD placement. Outside the window staff dispatch manually. **Pause** prevents automatic shipping and clears a previously shared arrival time. Resuming after the deadline makes the order due immediately. Automatic updates state that pickup is pending until staff confirm handover. Use **Return to packed** for a delay or **Mark delivered** on receipt. Scheduled changes are stored with each order and applied on restart, at reads and by a background check every 15 seconds.
 7. Customers can follow current orders on the homepage, in My orders and via Track order using the ID and delivery phone. Active views refresh about every ten seconds. Partner contact details disappear when the order closes. Updates are in the website only.
 
 For road estimates, set `OSRM_BASE_URL` in the server environment to the base URL of a trusted routing service covering your delivery area, then restart. It must support OSRM Route v1 with the driving profile. It receives both sets of coordinates only when staff request an estimate. Opening directions shares the pins or typed addresses with Google Maps. Review location consent and provider terms before using customer data.
@@ -24,7 +33,7 @@ For road estimates, set `OSRM_BASE_URL` in the server environment to the base UR
 Add an accessory to the bag, check out with test details and save the ID. Track with that ID and phone number. In admin, change status, refresh tracking. Cancelling restores inventory for existing products. Add a product with a JPG/PNG, edit and remove it. Refresh to check persistence.
 
 ## Before launch
-Demo brand, photos, specs, INR prices and delivery (free at 999, otherwise 59) must be verified. A signed-in customer and a configured UPI ID are required for checkout. Payment verification and refunds are manual. No payment gateway or shipping provider is connected. Local loopback server and memory sessions only. Before public hosting implement HTTPS, durable session storage, production auth, backups, normalized database tables, upload management, rate limits, privacy and returns policies and verify taxes and fulfilment. Review dependencies. Do not expose XAMPP publicly.
+Demo brand, photos, specs, INR prices and delivery (free at 999, otherwise 59) must be verified. Customers must sign in to order. UPI requires a configured payee and UPI ID. COD can be enabled independently. Payment verification and refunds are manual. No payment gateway or shipping provider is connected. Local loopback server and memory sessions only. Before public hosting implement HTTPS, durable session storage, production auth, backups, normalized database tables, upload management, rate limits, privacy and returns policies and verify taxes and fulfilment. Review dependencies. Do not expose XAMPP publicly.
 
 ## Storefront update
 On first startup of this version, the existing shop row gains an enquiry inbox, store settings and 10 catalog entries. No manual SQL import is needed. The one-time upgrade does not reset orders or re-add deleted items on subsequent restarts. Back up the database and public/uploads before upgrading.
@@ -51,7 +60,7 @@ From the urban folder, choose one of these setups.
 
 Choose Sign up and request a code. Selecting both contacts requires a code for each. Enter the six digits in the same browser within five minutes. Resend is available after 60 seconds. Five failed attempts invalidate a code. Codes and limits are held in server memory and reset on restart. For multiple server instances use shared storage. Forgot password accepts one registered contact, verifies a new code and revokes existing customer sessions after the password changes.
 
-In Admin → Products, enter ₹1,000 MRP and ₹700 sale price to preview 30% off and ₹300 saved. The discount is calculated from the two prices. Only prepaid UPI is accepted for new orders.
+In Admin → Products, enter ₹1,000 MRP and ₹700 sale price to preview 30% off and ₹300 saved. The discount is calculated from the two prices.
 
 ### Activate SMS verification with Twilio Verify
 

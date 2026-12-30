@@ -17,6 +17,7 @@ import {
   Mail,
   Smartphone,
   CreditCard,
+  Banknote,
   ChevronRight,
   UserRound,
   MapPinned,
@@ -685,9 +686,12 @@ export function Account({
   logout,
   welcome,
   track,
-  upiReady,
+  methods,
 }) {
   const [page, setPage] = useState(checkout ? "addresses" : "overview"),
+    [payment, pickMethod] = useState(
+      methods.upi ? "upi" : methods.cod ? "cod" : "",
+    ),
     [selected, select] = useState(customer.defaultId),
     [editing, edit] = useState({}),
     [orders, setOrders] = useState([]),
@@ -824,7 +828,8 @@ export function Account({
               </div>
               <p>
                 {new Date(o.date).toLocaleDateString("en-IN")} · ₹
-                {o.total.toLocaleString("en-IN")}
+                {o.total.toLocaleString("en-IN")} ·{" "}
+                {o.payment === "cod" ? "Cash on delivery" : "Prepaid UPI"}
               </p>
               {o.lines.map((l) => (
                 <small key={l.id}>
@@ -926,28 +931,72 @@ export function Account({
             Add address
           </button>
           {checkout && (
-            <div className="payChoice">
-              <CreditCard />
-              <div>
-                <b>UPI · Prepaid only</b>
-                <span>
-                  {upiReady
-                    ? "Pay by QR or UPI app. We’ll confirm your order after verifying the payment."
-                    : "UPI checkout is not set up yet. Please contact the shop."}
-                </span>
-              </div>
-            </div>
+            <fieldset className="payPicker">
+              <legend>Payment method</legend>
+              {[
+                [
+                  "upi",
+                  CreditCard,
+                  "Prepaid UPI",
+                  "Pay by QR or UPI app. We’ll confirm your order after verifying the payment.",
+                ],
+                [
+                  "cod",
+                  Banknote,
+                  "Cash on delivery",
+                  "Pay " + total + " in cash when your order arrives.",
+                ],
+              ].map(
+                ([key, Icon, label, details]) =>
+                  methods[key] && (
+                    <label
+                      key={key}
+                      className={payment === key ? "picked" : ""}
+                    >
+                      <input
+                        type="radio"
+                        name="payment"
+                        checked={payment === key}
+                        value={key}
+                        onChange={() => {
+                          clear();
+                          pickMethod(key);
+                        }}
+                      />
+                      <Icon />
+                      <span>
+                        <b>{label}</b>
+                        <small>{details}</small>
+                      </span>
+                    </label>
+                  ),
+              )}
+              {!methods.cod && !methods.upi ? (
+                <p>
+                  Checkout is temporarily unavailable. Please contact the shop.
+                </p>
+              ) : (
+                !methods[payment] && (
+                  <p role="status">
+                    Payment options have changed. Choose a method to continue.
+                  </p>
+                )
+              )}
+            </fieldset>
           )}
           {checkout && address && (
-            <>
-              <button
-                disabled={busy || !upiReady}
-                className="dark"
-                onClick={() => place(address.id)}
-              >
-                Continue to UPI · {total}
-              </button>
-            </>
+            <button
+              disabled={busy || !methods[payment]}
+              className="dark"
+              onClick={() => place(address.id, payment)}
+            >
+              {!methods[payment]
+                ? "Choose payment method"
+                : payment === "cod"
+                  ? "Place COD order"
+                  : "Continue to UPI"}{" "}
+              · {total}
+            </button>
           )}
         </>
       )}

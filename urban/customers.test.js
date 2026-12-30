@@ -252,6 +252,88 @@ test(
       reference: "000000000001",
     });
     assert.equal((await a("shop")).products[0].stock, product.stock - 1);
+    // Payment permissions use the authenticated profile and never the submitted phone.
+    await a("admin/customers", undefined, 401);
+    await a(
+      "admin/payments",
+      { scope: "store", mode: "both", revision: 0 },
+      401,
+    );
+    const listed = await admin("admin/customers");
+    assert.equal(listed.people.length, 2);
+    assert.equal(listed.codDefault, false);
+    assert.deepEqual(Object.keys(listed.people[0]).sort(), [
+      "cod",
+      "email",
+      "id",
+      "name",
+      "phone",
+      "rule",
+    ]);
+    const cod = { ...order, total: checkout.total + 99, payment: "cod" };
+    const profile = (id, mode, revision) => ({
+      scope: "customer",
+      id,
+      mode,
+      revision,
+    });
+    await admin("admin/payments", profile(other.id, "invalid", 0), 400);
+    await admin("admin/payments", profile("0".repeat(32), "both", 0), 404);
+    await admin("admin/payments", profile(other.id, "both", 0));
+    await admin(
+      "admin/payments",
+      { scope: "store", mode: "both", revision: 0 },
+      409,
+    );
+    await a(
+      "order",
+      { ...cod, customerId: other.id, methods: { cod: true } },
+      400,
+    );
+    assert.deepEqual((await b("customer/me")).methods, {
+      upi: true,
+      cod: true,
+    });
+    assert.deepEqual((await a("customer/active")).methods, {
+      upi: true,
+      cod: false,
+    });
+    assert.equal((await a("shop")).settings.paymentRules, undefined);
+    await admin("admin/payments", {
+      scope: "store",
+      mode: "both",
+      revision: 1,
+    });
+    await admin("admin/payments", profile(me.id, "prepaid", 2));
+    await a("order", cod, 400);
+    await admin("admin/payments", profile(me.id, "inherit", 3));
+    const cash = await a("order", cod);
+    assert.equal(cash.status, "Placed");
+    assert.equal(cash.paidAt, undefined);
+    assert.equal(cash.upi, undefined);
+    assert.equal(cash.payment, "cod");
+    await a(
+      "customer/payment",
+      { id: cash.id, reference: "123456789099" },
+      409,
+    );
+    await admin("admin/payments", {
+      scope: "everyone",
+      mode: "prepaid",
+      revision: 4,
+    });
+    assert.equal((await admin("admin/customers")).exceptionCount, 0);
+    assert.equal((await b("customer/me")).methods.cod, false);
+    assert.equal((await a("track", { id: cash.id })).payment, "cod");
+    await a("order", cod, 400);
+    await admin("admin/status", { id: cash.id, status: "Shipped" });
+    await admin("admin/status", { id: cash.id, status: "Delivered" }, 400);
+    await admin("admin/status", {
+      id: cash.id,
+      status: "Delivered",
+      cashCollected: cash.total,
+    });
+    assert.ok((await a("track", { id: cash.id })).cashCollectedAt);
     await a("customer/address", { action: "remove", id: selected });
     assert.deepEqual(await b("customer/orders"), []);
     const record = (await a("customer/orders")).find((o) => o.id === id);

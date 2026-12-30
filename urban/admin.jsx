@@ -1,7 +1,9 @@
+import { Customers, PaymentPolicy } from "./payment-controls";
 import { discount } from "./pricing";
 import { AdminOrder, Team, DispatchSettings } from "./delivery";
 import React, { useState, useEffect } from "react";
 import {
+  UsersRound,
   Bike,
   LayoutDashboard,
   ShoppingBag,
@@ -29,6 +31,7 @@ const screens = {
   Products: Package,
   Orders: ShoppingBag,
   Delivery: Bike,
+  Customers: UsersRound,
   Enquiries: Mail,
   "Store settings": Settings2,
 };
@@ -333,6 +336,11 @@ export default function Admin({
                   <>
                     <span className="wide">Store </span>Settings
                   </>
+                ) : s === "Customers" ? (
+                  <>
+                    <span className="wide">Customers</span>
+                    <span className="shortCustomers">Users</span>
+                  </>
                 ) : (
                   s
                 )}
@@ -389,7 +397,7 @@ export default function Admin({
         )}
         {page === "Overview" && !settings.upi && (
           <button className="setupLink" onClick={() => go("Store settings")}>
-            Set up your UPI ID to enable checkout <ArrowUpRight />
+            Set up your UPI ID for prepaid checkout <ArrowUpRight />
           </button>
         )}
         {page === "Overview" && reviews > 0 && (
@@ -493,6 +501,8 @@ export default function Admin({
               ))}
             </div>
           </>
+        ) : page === "Customers" ? (
+          <Customers {...{ api, settings, q, Q, change, busy }} />
         ) : page === "Delivery" ? (
           <Team
             {...{ riders, orders, busy, change }}
@@ -502,69 +512,72 @@ export default function Admin({
             }}
           />
         ) : page === "Store settings" ? (
-          <form
-            className="panel settings"
-            onSubmit={submit("admin/settings", () =>
-              notify("Store details saved"),
-            )}
-          >
-            <DispatchSettings settings={settings} />
-            <VerificationStatus api={api} />
-            <h3>Contact & store information</h3>
-            <p>
-              Customers see these details in the footer, contact page and store
-              assistant.
-            </p>
-            <label>
-              Store email
-              <input
-                type="email"
-                name="email"
-                maxLength="150"
-                placeholder="Email for customer enquiries"
-                defaultValue={settings.email}
-              />
-            </label>
-            <label>
-              Phone number
-              <input
-                type="tel"
-                name="phone"
-                maxLength="25"
-                defaultValue={settings.phone}
-              />
-            </label>
-            <label>
-              Store address
-              <textarea
-                required
-                name="address"
-                maxLength="300"
-                defaultValue={settings.address}
-              />
-            </label>
-            <label>
-              Opening hours
-              <input
-                required
-                name="hours"
-                maxLength="120"
-                defaultValue={settings.hours}
-              />
-            </label>
-            <label>
-              Returns & cancellations
-              <textarea
-                required
-                name="returns"
-                maxLength="1500"
-                defaultValue={settings.returns}
-              />
-            </label>
-            <button disabled={busy} className="dark">
-              Save changes
-            </button>
-          </form>
+          <div className="settingsGroup">
+            <PaymentPolicy {...{ settings, change, busy, go }} />
+            <form
+              className="panel settings"
+              onSubmit={submit("admin/settings", () =>
+                notify("Store details saved"),
+              )}
+            >
+              <DispatchSettings settings={settings} />
+              <VerificationStatus api={api} />
+              <h3>Contact & store information</h3>
+              <p>
+                Customers see these details in the footer, contact page and
+                store assistant.
+              </p>
+              <label>
+                Store email
+                <input
+                  type="email"
+                  name="email"
+                  maxLength="150"
+                  placeholder="Email for customer enquiries"
+                  defaultValue={settings.email}
+                />
+              </label>
+              <label>
+                Phone number
+                <input
+                  type="tel"
+                  name="phone"
+                  maxLength="25"
+                  defaultValue={settings.phone}
+                />
+              </label>
+              <label>
+                Store address
+                <textarea
+                  required
+                  name="address"
+                  maxLength="300"
+                  defaultValue={settings.address}
+                />
+              </label>
+              <label>
+                Opening hours
+                <input
+                  required
+                  name="hours"
+                  maxLength="120"
+                  defaultValue={settings.hours}
+                />
+              </label>
+              <label>
+                Returns & cancellations
+                <textarea
+                  required
+                  name="returns"
+                  maxLength="1500"
+                  defaultValue={settings.returns}
+                />
+              </label>
+              <button disabled={busy} className="dark">
+                Save changes
+              </button>
+            </form>
+          </div>
         ) : (
           <>
             <ListTools
@@ -640,6 +653,10 @@ export default function Admin({
               rows.map((o) =>
                 o.lines ? (
                   <AdminOrder
+                    showProfile={(id) => {
+                      go("Customers");
+                      Q(id);
+                    }}
                     key={o.id}
                     {...{ o, riders, api, run, busy, change, settings, go }}
                   />

@@ -75,6 +75,12 @@ async function repository(pool) {
  credential VARCHAR(170) NOT NULL, profile LONGTEXT NOT NULL, revision INT NOT NULL DEFAULT 0
  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
     return {
+      async contacts() {
+        const [rows] = await pool.query(
+          "SELECT id,email,phone,JSON_UNQUOTE(JSON_EXTRACT(profile, '$.name')) AS name FROM urban_customers_v1 ORDER BY name, id",
+        );
+        return rows;
+      },
       async get(key, value) {
         const [[row]] = await pool.execute(
           "SELECT * FROM urban_customers_v1 WHERE " +
@@ -123,6 +129,15 @@ async function repository(pool) {
     fs.renameSync(file + ".tmp", file);
   }
   return {
+    contacts: () =>
+      read()
+        .map(({ id, email, phone, profile }) => ({
+          id,
+          email,
+          phone,
+          name: profile.name,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
     get: (key, value) => read().find((u) => u[key] === value),
     insert(user) {
       const rows = read();
@@ -193,10 +208,15 @@ async function rotate(req, user) {
 }
 async function accounts(pool, api, transact) {
   const store = await repository(pool);
+  const payments = require("./payments");
+  payments.register(api, transact, store, requireValue);
   const { tracking, giftFor } = require("./fulfilment");
   const customerView = async (u) => ({
     ...view(u),
-    gift: await transact((s) => giftFor(s, u.id)),
+    ...(await transact((s) => ({
+      gift: giftFor(s, u.id),
+      methods: payments.methods(s, u.id),
+    }))),
   });
   async function current(req) {
     const user =

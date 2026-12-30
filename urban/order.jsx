@@ -315,10 +315,15 @@ export function OrderView({
       {warn && <p role="alert">{warn}</p>}
       <div className="statusBox" aria-live="polite">
         <strong>{o.status}</strong>
+        {o.payment === "cod" && !final && (
+          <span>
+            Cash on delivery · Pay {money(o.total)} when your order arrives.
+          </span>
+        )}
         {o.status === "Awaiting payment" && (
           <span>
             {o.owner
-              ? "Prepaid only · Your order isn’t confirmed yet."
+              ? "UPI payment pending · Your order isn’t confirmed yet."
               : "Sign in and open My orders to pay."}
           </span>
         )}
@@ -387,7 +392,9 @@ export function OrderView({
             ? o.paidAt
               ? "Paid via UPI"
               : "UPI total"
-            : "Cash on delivery"}
+            : o.cashCollectedAt
+              ? "Cash collected"
+              : "Cash on delivery"}
         </b>
         <b>{money(o.total)}</b>
       </div>
@@ -405,7 +412,15 @@ export function OrderView({
   );
 }
 
-export function ActiveOrders({ customer, setCustomer, api, run, busy, track }) {
+export function ActiveOrders({
+  customer,
+  setCustomer,
+  api,
+  run,
+  busy,
+  track,
+  checkout,
+}) {
   const [orders, set] = useState([]),
     [index, select] = useState(0);
   useEffect(() => {
@@ -423,8 +438,11 @@ export function ActiveOrders({ customer, setCustomer, api, run, busy, track }) {
         }
         set(current.orders);
         setCustomer((previous) =>
-          previous?.id === customer.id && previous.gift !== current.gift
-            ? { ...previous, gift: current.gift }
+          previous?.id === customer.id &&
+          (previous.gift !== current.gift ||
+            previous.methods?.cod !== current.methods.cod ||
+            previous.methods?.upi !== current.methods.upi)
+            ? { ...previous, gift: current.gift, methods: current.methods }
             : previous,
         );
       } catch (e) {
@@ -441,8 +459,8 @@ export function ActiveOrders({ customer, setCustomer, api, run, busy, track }) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [api, customer.id, setCustomer]);
-  if (!orders.length) return null;
+  }, [api, customer.id, setCustomer, checkout]);
+  if (checkout || !orders.length) return null;
   const o = orders[index % orders.length];
   return (
     <div className="liveDelivery">

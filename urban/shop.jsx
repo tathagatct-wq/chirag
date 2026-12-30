@@ -4,6 +4,7 @@ import { ActiveOrders, Welcome, GiftChoice, OrderView } from "./order";
 import Admin from "./admin";
 import {
   Header,
+  paymentCopy,
   Hero,
   Slider,
   Picture,
@@ -226,14 +227,17 @@ function Store() {
       });
     };
   }
-  function place(addressId) {
+  function place(addressId, payment) {
     run(async () => {
       const order = await api("order", {
         addressId,
-        payment: "upi",
+        payment,
         gift: applied,
         total,
         items: lines.map((p) => ({ id: p.id, price: p.price, qty: bag[p.id] })),
+      }).catch(async (e) => {
+        if (e.status === 400 || e.status === 409) await load();
+        throw e;
       });
       B({});
       R(order);
@@ -263,9 +267,14 @@ function Store() {
     });
   }
   const welcomeProps = { customer, claim, open, busy, browse };
+  const methods = customer?.methods || {
+    cod: !!settings?.codDefault,
+    upi: !!(settings?.upiReady || settings?.upi),
+  };
+  const paymentInfo = paymentCopy(methods);
   const accountProps = {
     welcome: <Welcome {...welcomeProps} compact />,
-    upiReady: !!(settings?.upiReady || settings?.upi),
+    methods,
     track: (o) => {
       R(o);
       open("Order status");
@@ -399,10 +408,11 @@ function Store() {
           />
           <main>
             {!modal && error}
-            {!modal && customer && (
+            {(!modal || modal === "Checkout") && customer && (
               <ActiveOrders
                 key={customer.id}
                 {...{ customer, setCustomer, api, run, busy }}
+                checkout={modal === "Checkout"}
                 track={accountProps.track}
               />
             )}
@@ -477,8 +487,10 @@ function Store() {
               <div className="grid">{list.map(card)}</div>
             </section>
           </main>
-          <Bottom {...{ settings, open, browse, home, jump }} />
-          <Chat {...{ settings, open, products, home, browse, count }} />
+          <Bottom {...{ settings, open, browse, home, jump, paymentInfo }} />
+          <Chat
+            {...{ settings, open, products, home, browse, count, paymentInfo }}
+          />
         </>
       )}
       {modal && (
@@ -573,11 +585,12 @@ function Store() {
             )}
             {modal === "Shipping & payment" && (
               <p>
-                You can pay online via UPI. We accept prepaid orders only. We
-                confirm your order after verifying payment. Delivery costs ₹59
-                for orders below ₹999 before gift discounts and is free from
-                ₹999. Save the order ID shown after checkout to track your
-                order.
+                {paymentInfo.answer}{" "}
+                {methods.upi &&
+                  "We confirm UPI orders after checking the payment."}{" "}
+                Delivery costs ₹59 for orders below ₹999 before gift discounts
+                and is free from ₹999. Save the order ID shown after checkout to
+                track your order.
               </p>
             )}
             {modal === "Privacy" && (

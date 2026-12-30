@@ -140,3 +140,57 @@ test("Automatic dispatch skips paused orders and supports a real handover and a 
   assert.throws(() => change("refund", {}));
   assert.equal(shop.products[0].stock, 1);
 });
+
+test("COD needs no UPI setup and follows the existing discount and dispatch rules", () => {
+  const s = {
+    settings: {},
+    orders: [],
+    products: [{ id: "item", name: "Case", price: 300, stock: 3 }],
+    giftClaims: { new: 1 },
+    riders: [],
+    paymentRules: { mode: "prepaid", customers: { new: "both" } },
+  };
+  const b = {
+    payment: "cod",
+    items: [{ id: "item", price: 300, qty: 1 }],
+    gift: true,
+    total: 260,
+  };
+  const address = { customerId: "new" };
+  assert.throws(
+    () => reserve(s, { ...b, payment: "upi" }, address),
+    /UPI checkout/,
+  );
+  assert.throws(
+    () => reserve(s, b, { customerId: "other" }),
+    /Cash on delivery/,
+  );
+  assert.throws(() => reserve(s, { ...b, total: 1 }, address), /total changed/);
+  const cod = reserve(s, b, address, clock("10:00"));
+  assert.equal(cod.total, 260);
+  assert.equal(cod.discount, 99);
+  assert.equal(cod.shipAt, clock("10:30"));
+  assert.equal(cod.expiresAt, undefined);
+  assert.equal(cod.paidAt, undefined);
+  assert.equal(s.products[0].stock, 2);
+  assert.throws(() => reserve(s, b, address), /first order/);
+  assert.equal(advance(s, clock("10:29")), false);
+  assert.equal(advance(s, clock("10:30")), true);
+  assert.equal(s.orders[0].status, "Shipped");
+  const routes = {};
+  require("./fulfilment").register(
+    (method, path, fn) => {
+      routes[path] = fn;
+    },
+    (fn) => fn(s),
+    {},
+  );
+  routes["admin/status"]({ id: cod.id, status: "Cancelled" });
+  assert.equal(s.products[0].stock, 3);
+  assert.equal(s.orders[0].refund, undefined);
+  assert.equal(
+    reserve(s, { ...b, total: 359, gift: false }, address, clock("18:30"))
+      .shipAt,
+    null,
+  );
+});

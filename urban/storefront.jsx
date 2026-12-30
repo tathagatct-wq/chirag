@@ -306,13 +306,41 @@ export function Contact({ settings: s }) {
     </div>
   );
 }
-export function Bottom({ settings: s, open, browse, home, jump }) {
+export function paymentCopy({ cod, upi }) {
+  if (cod && upi)
+    return {
+      title: "UPI or cash",
+      hint: "Choose at checkout",
+      answer:
+        "You can pay online via UPI or choose cash on delivery at checkout.",
+    };
+  if (cod)
+    return {
+      title: "Cash on delivery",
+      hint: "Pay when it arrives",
+      answer:
+        "Choose cash on delivery at checkout and pay when your order arrives. Online UPI payments are currently unavailable.",
+    };
+  if (upi)
+    return {
+      title: "Pay online via UPI",
+      hint: "Prepaid orders only",
+      answer: "You can pay online via UPI. We accept prepaid orders only.",
+    };
+  return {
+    title: "Prepaid orders only",
+    hint: "Checkout paused",
+    answer:
+      "We accept prepaid orders only. UPI checkout is temporarily unavailable. Please contact the store.",
+  };
+}
+export function Bottom({ settings: s, open, browse, home, jump, paymentInfo }) {
   return (
     <>
       <section className="benefits wrap">
         {[
           [Truck, "Free delivery", "Orders of ₹999 or more"],
-          [Wallet, "Pay online via UPI", "Prepaid orders only"],
+          [Wallet, paymentInfo.title, paymentInfo.hint],
           [Package, "Track your order", "Check your latest status"],
           [Headphones, "Store support", "Talk to our team"],
         ].map(([Icon, title, txt], i) => (
@@ -350,10 +378,7 @@ export function Bottom({ settings: s, open, browse, home, jump }) {
               "How much does shipping cost?",
               "Delivery is free for orders of ₹999 or more. For smaller orders, delivery is ₹59.",
             ],
-            [
-              "How can I pay for my order?",
-              "You can pay online via UPI. We accept prepaid orders only.",
-            ],
+            ["How can I pay for my order?", paymentInfo.answer],
             [
               "How do I track an order?",
               "Open My orders or enter your order ID and delivery phone number in Track order. Once a partner is assigned, you’ll see their name and a call button.",
@@ -418,7 +443,15 @@ export function Bottom({ settings: s, open, browse, home, jump }) {
     </>
   );
 }
-export function Chat({ settings: s, open, products, home, browse, count }) {
+export function Chat({
+  settings: s,
+  open,
+  products,
+  home,
+  browse,
+  count,
+  paymentInfo,
+}) {
   const [visible, V] = useState(false),
     [chat, H] = useState([]),
     [query, Q] = useState("");
@@ -474,7 +507,7 @@ export function Chat({ settings: s, open, products, home, browse, count }) {
     const reply = /track|order status|order kaha/i.test(text)
       ? "Use your order ID and the phone number you entered at checkout."
       : /cash|cod|pay|upi/i.test(text)
-        ? "You can pay online via UPI. We accept prepaid orders only."
+        ? paymentInfo.answer
         : /delivery|shipping|delivery charge/i.test(text)
           ? "Delivery is ₹59, or free on orders of ₹999 or more."
           : /return|cancel|refund/i.test(text)

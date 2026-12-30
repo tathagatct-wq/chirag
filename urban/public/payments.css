@@ -1,0 +1,344 @@
+/* Payment defaults and customer overrides */
+.peoplePage,
+.settingsGroup {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.settingsGroup {
+  max-width: 775px;
+}
+.policyHead,
+.policyFoot,
+.peopleTools,
+.contactName,
+.peopleTools label,
+.methodGrid button,
+.payPicker label {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.policyHead > span,
+.contactName i,
+.methodGrid i {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.policyHead > span {
+  height: 44px;
+  width: 44px;
+  border-radius: 14px;
+  background: #eeebff;
+  color: var(--violet);
+}
+.policyHead p,
+.payPolicy p,
+.people > p {
+  font-size: 14px;
+  margin: 5px 0 0;
+  color: var(--gray);
+  line-height: 1.55;
+}
+.methodGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 20px 0 16px;
+}
+.methodGrid button,
+.payPicker label {
+  border: 1px solid #dfddea;
+  border-radius: 15px;
+  padding: 18px;
+  text-align: left;
+  justify-content: flex-start;
+  line-height: 1.45;
+}
+.methodGrid button > svg {
+  width: 24px;
+  height: 24px;
+}
+.methodGrid button[aria-pressed="true"],
+.payPicker label.picked {
+  color: #4323c6;
+  border-color: #7158ed;
+  background: #f6f4ff;
+  box-shadow: inset 0 0 0 0.5px #7158ed;
+}
+.methodGrid button:hover,
+.payPicker label:hover {
+  border-color: #7458e8;
+}
+.methodGrid small,
+.payPicker small,
+.contactName small {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #656179;
+  margin-top: 3px;
+}
+.methodGrid i {
+  margin-left: auto;
+  border-radius: 50%;
+  width: 21px;
+  height: 21px;
+  border: 1px solid #ceccda;
+}
+.methodGrid [aria-pressed="true"] i {
+  border-color: var(--violet);
+  background: var(--violet);
+  color: white;
+}
+.methodGrid i svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3px;
+}
+.policyFoot {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+}
+.policyFoot svg,
+.profileShortcut svg,
+.peopleTools svg {
+  width: 16px;
+  height: 16px;
+}
+.policyFoot small {
+  font-size: 13px;
+}
+.payPolicy .noUpi {
+  border-radius: 10px;
+  margin: 12px 0;
+  padding: 10px 14px;
+  background: #fff4df;
+  color: #79470e;
+  font-size: 13px;
+}
+.people h3 em {
+  position: static;
+  display: inline-block;
+  font:
+    700 13px Manrope,
+    sans-serif;
+  vertical-align: 2px;
+  color: #573acc;
+  padding: 2px 9px;
+  border-radius: 16px;
+  background: #f0ecff;
+}
+.peopleTools {
+  margin: 22px 0 16px;
+}
+.peopleTools label {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #dddbe6;
+  color: #706e80;
+  background: white;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 11px;
+}
+.peopleTools input {
+  width: 100%;
+  height: 44px;
+  border: 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.peopleTools select,
+.person select {
+  border: 1px solid #dddbe6;
+  border-radius: 11px;
+  height: 44px;
+  background: white;
+  color: var(--ink);
+  font-size: 14px;
+  padding: 0 12px;
+  max-width: 100%;
+  font-weight: 600;
+}
+.person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 24%) minmax(165px, 22%);
+  align-items: center;
+  gap: 15px;
+  padding: 16px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+.person > span {
+  justify-self: start;
+  font-size: 12px;
+}
+.personHead {
+  margin-top: 16px;
+  background: #f8f7fc;
+  color: #68637d;
+  font-size: 12px;
+  border: 0;
+  border-radius: 9px;
+  padding-block: 12px;
+}
+.people .policyFoot {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.contactName {
+  overflow-wrap: anywhere;
+}
+.contactName i {
+  border-radius: 50%;
+  height: 40px;
+  width: 40px;
+  color: #4333b1;
+  background: #eeeaff;
+  font-style: normal;
+  font-weight: 800;
+}
+.person:nth-child(3n) .contactName i {
+  color: #12705d;
+  background: #daf6ef;
+}
+.person:nth-child(3n + 1) .contactName i {
+  color: #9d462c;
+  background: #fff1e7;
+}
+.profileShortcut {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.shortCustomers {
+  display: none;
+}
+@media (min-width: 1101px) and (max-height: 820px) {
+  .dashboard .sidebar {
+    overflow-y: auto;
+    gap: 22px;
+    padding-top: 24px;
+  }
+  .sidebar .adminnav button {
+    padding-block: 12px;
+  }
+}
+.payPicker {
+  padding: 0;
+  margin: 22px 0 18px;
+  border: none;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.payPicker legend {
+  padding: 0 0 10px;
+  font-size: 17px;
+  letter-spacing: -0.3px;
+  font-weight: 800;
+}
+.payPicker label {
+  cursor: pointer;
+  gap: 12px;
+  font-size: 14px;
+  padding: 15px;
+}
+.payPicker input[type="radio"] {
+  accent-color: var(--violet);
+  flex-shrink: 0;
+  height: 18px;
+  width: 18px;
+  margin: 0;
+}
+.payPicker p {
+  margin: 5px 0;
+  font-size: 14px;
+}
+@media (max-width: 780px) {
+  .person {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: 0;
+  }
+  .person select {
+    grid-column: 1/-1;
+    width: 100%;
+  }
+  .personHead {
+    display: none;
+  }
+  .methodGrid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .methodGrid button {
+    padding: 14px;
+  }
+  .peopleTools {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .peopleTools select {
+    width: 100%;
+  }
+  .person .contactName {
+    gap: 9px;
+  }
+}
+@media (max-width: 700px) {
+  .shortCustomers {
+    display: inline;
+  }
+  .sidebar .adminnav {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0;
+  }
+  .sidebar .adminnav button {
+    font-size: clamp(8px, 2.13vw, 12px);
+  }
+  .sidebar .adminnav button svg {
+    width: 18px;
+  }
+  .policyHead {
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .policyHead > span {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+  }
+  .policyHead p,
+  .payPolicy p {
+    font-size: 13px;
+  }
+  .peoplePage,
+  .settingsGroup {
+    gap: 15px;
+  }
+}
+@media (max-width: 470px) {
+  .person .contactName {
+    grid-column: 1/-1;
+  }
+  .person select {
+    grid-column: auto;
+    min-width: 0;
+    width: 150px;
+    font-size: 13px;
+  }
+  .person {
+    gap: 10px 5px;
+  }
+  .person > span {
+    padding: 6px 8px;
+  }
+  .payPicker label > svg {
+    display: none;
+  }
+}
