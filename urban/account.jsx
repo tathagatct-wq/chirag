@@ -13,7 +13,10 @@ import {
   LocateFixed,
   Eye,
   EyeOff,
-  ShieldCheck,
+  Mail,
+  Smartphone,
+  CreditCard,
+  Banknote,
   ChevronRight,
   UserRound,
   MapPinned,
@@ -114,131 +117,390 @@ function Photo({ value, set }) {
     </div>
   );
 }
-export function Auth({ api, run, busy, onSuccess, checkout, clear }) {
-  const [signup, S] = useState(false),
+function Secret({ fresh = false, confirm = false }) {
+  const [visible, toggle] = useState(false);
+  return (
+    <label>
+      {confirm ? "Confirm password" : fresh ? "New password" : "Password"}
+      <div className="password">
+        <input
+          required
+          type={visible ? "text" : "password"}
+          name={confirm ? "confirm" : "password"}
+          autoComplete={fresh ? "new-password" : "current-password"}
+          minLength={fresh ? 10 : 1}
+          maxLength={128}
+          placeholder={
+            confirm
+              ? "Repeat your password"
+              : fresh
+                ? "At least 10 characters"
+                : "Enter your password"
+          }
+        />
+        <button
+          type="button"
+          aria-label={visible ? "Hide password" : "Show password"}
+          onClick={() => toggle(!visible)}
+        >
+          {visible ? <EyeOff /> : <Eye />}
+        </button>
+      </div>
+    </label>
+  );
+}
+export function Auth({
+  api,
+  run,
+  busy,
+  onSuccess,
+  checkout,
+  clear,
+  verification,
+}) {
+  const emailReady = verification.email || verification.preview,
+    phoneReady = verification.phone || verification.preview;
+  const available = emailReady || phoneReady,
+    both = emailReady && phoneReady;
+  const contactLabel = both
+    ? "Email or mobile number"
+    : emailReady
+      ? "Email address"
+      : "Mobile number";
+
+  const [mode, setMode] = useState("login"),
+    [data, setData] = useState({ login: "", email: "", phone: "", name: "" }),
     [photo, P] = useState(""),
-    [visible, V] = useState(false);
-  function send(e) {
-    e.preventDefault();
-    const d = Object.fromEntries(new FormData(e.currentTarget));
+    [challenge, C] = useState(null),
+    [until, U] = useState(0),
+    [now, N] = useState(Date.now()),
+    [dual, D] = useState(false),
+    [channel, K] = useState(emailReady ? "email" : "phone"),
+    [changed, done] = useState(false);
+  const signup = mode === "signup",
+    reset = mode === "reset",
+    login = mode === "login";
+  const remaining = Math.max(0, Math.ceil((until - now) / 1000));
+  const form = useRef();
+  useEffect(() => {
+    form.current.closest("aside").scrollTop = 0;
+  }, [mode, challenge]);
+  useEffect(() => {
+    if (!challenge) return;
+    const t = setInterval(() => N(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [challenge]);
+  function change(next) {
+    clear();
+    setMode(next);
+    C(null);
+    done(false);
+  }
+  const field = (k) => ({
+    value: data[k],
+    onChange: (e) => setData({ ...data, [k]: e.target.value }),
+    name: k,
+    readOnly: busy,
+  });
+  function request() {
+    const target = signup
+      ? Object.fromEntries(
+          (dual ? ["email", "phone"] : [channel]).map((k) => [
+            k,
+            data[k].trim(),
+          ]),
+        )
+      : { [data.login.includes("@") ? "email" : "phone"]: data.login.trim() };
     run(async () => {
-      if (signup && !d.email.trim() && !d.phone.trim())
-        throw Error("Enter your email or mobile number to sign up.");
-      const customer = await api(
-        signup ? "customer/signup" : "customer/login",
-        { ...d, photo },
-      );
-      onSuccess(customer);
+      const result = await api("customer/code", { purpose: mode, ...target });
+      C({ ...result, target });
+      N(Date.now());
+      U(Date.now() + 1000 * result.retryAfter);
     });
   }
+  function submit(e) {
+    e.preventDefault();
+    const fields = Object.fromEntries(new FormData(e.currentTarget));
+    if (login)
+      return run(async () => onSuccess(await api("customer/login", fields)));
+    if (!challenge) return request();
+    run(async () => {
+      if (reset && fields.password !== fields.confirm)
+        throw Error("Both passwords must match.");
+      const codes = Object.fromEntries(
+        Object.keys(challenge.target).map((k) => [k, fields[k + "Code"]]),
+      );
+      const response = await api("customer/" + mode, {
+        token: challenge.token,
+        codes,
+        password: fields.password,
+        name: data.name,
+        photo: signup ? photo : undefined,
+      });
+      if (reset) {
+        change("login");
+        done(true);
+      } else onSuccess(response);
+    });
+  }
+  const title = challenge
+    ? reset
+      ? "Choose a new password"
+      : "Verify your details"
+    : login
+      ? "Welcome back"
+      : signup
+        ? "Create your account"
+        : "Forgot password?";
   return (
-    <div className="customer">
-      {checkout && (
-        <div className="notice">
-          <ShieldCheck />
-          <div>
-            <strong>Sign in to checkout</strong>
-            <small>
-              Your bag is saved. Continue to choose a delivery address.
-            </small>
-          </div>
-        </div>
-      )}
-      <div className="switcher">
-        {["Sign in", "Sign up"].map((v, i) => (
-          <button
-            key={v}
-            aria-pressed={signup === !!i}
-            onClick={() => {
-              S(!!i);
-              V(false);
-              clear();
-            }}
-          >
-            {v}
-          </button>
-        ))}
+    <div className="customer access" ref={form}>
+      <div className="access-cover">
+        <span className="mark">
+          <i />
+          <i />
+        </span>
+        <span>URBAN MOBILE</span>
       </div>
-      <form onSubmit={send} key={String(signup)}>
-        {signup ? (
-          <>
-            <Photo value={photo} set={P} />
-            <label>
-              Full name
-              <input
-                required
-                name="name"
-                autoComplete="name"
-                minLength="2"
-                maxLength="80"
-                placeholder="Your full name"
-              />
-            </label>
-            <div className="orline">Enter an email, mobile number or both</div>
-            <label>
-              Email
-              <input
-                name="email"
-                autoComplete="email"
-                type="email"
-                maxLength="190"
-                placeholder="you@example.com"
-              />
-            </label>
-            <label>
-              Mobile number
-              <input
-                name="phone"
-                type="tel"
-                autoComplete="tel"
-                placeholder="10-digit Indian number"
-                maxLength="24"
-              />
-            </label>
-          </>
-        ) : (
-          <label>
-            Email or mobile number
-            <input
-              required
-              name="login"
-              autoComplete="username"
-              placeholder="Enter your email or mobile number"
-              maxLength="190"
-            />
-          </label>
-        )}
-        <label>
-          Password
-          <div className="password">
-            <input
-              required
-              name="password"
-              type={visible ? "text" : "password"}
-              minLength={signup ? 10 : 1}
-              maxLength={128}
-              autoComplete={signup ? "new-password" : "current-password"}
-              placeholder={
-                signup ? "At least 10 characters" : "Enter your password"
-              }
-            />
-            <button
-              type="button"
-              aria-label={visible ? "Hide password" : "Show password"}
-              onClick={() => V(!visible)}
-            >
-              {visible ? <EyeOff /> : <Eye />}
-            </button>
+      <div className="access-main">
+        <h2>{title}</h2>
+        {changed ? (
+          <div className="confirmed">
+            <Check />
+            Password updated. Sign in again.
           </div>
-        </label>
-        <button disabled={busy} className="dark">
-          {signup ? "Create account" : "Sign in"} <ArrowRight />
-        </button>
-      </form>
+        ) : checkout && !challenge && !reset && (login || available) ? (
+          <p>
+            Sign in or create an account to finish checkout. Your bag is saved.
+          </p>
+        ) : !login && !available ? (
+          <p role="status">
+            Verification is temporarily unavailable. Please contact the store or
+            try again later.
+          </p>
+        ) : !challenge ? (
+          <p>
+            {reset
+              ? "Enter your registered " +
+                contactLabel.toLowerCase() +
+                " to request a reset code."
+              : signup
+                ? "Save delivery addresses and track every order."
+                : "Sign in to manage your profile and orders."}
+          </p>
+        ) : null}
+        {!reset && !challenge && (
+          <div className="switcher">
+            {["Sign in", "Sign up"].map((label, i) => (
+              <button
+                key={label}
+                disabled={busy}
+                aria-pressed={signup === !!i}
+                onClick={() => change(i ? "signup" : "login")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {(login || available) && (
+          <form onSubmit={submit} key={mode + (challenge?.token || "")}>
+            {challenge ? (
+              <>
+                <p className="deliverynote">
+                  {challenge.preview
+                    ? "Local demo · Check the server terminal for the code."
+                    : reset
+                      ? "If this account exists, a code has been sent."
+                      : "Enter the code sent to each contact below."}{" "}
+                  Codes expire in 5 minutes.
+                </p>
+                {Object.entries(challenge.target).map(([kind, target]) => (
+                  <label key={kind}>
+                    {kind === "email" ? "Email" : "SMS"} code · {target}
+                    <input
+                      className="codeinput"
+                      name={kind + "Code"}
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      placeholder="000000"
+                      required
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                    />
+                  </label>
+                ))}
+                <div className="row codeactions">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => change(mode)}
+                  >
+                    Edit details
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || remaining > 0}
+                    onClick={request}
+                  >
+                    {remaining ? "Resend in " + remaining + "s" : "Resend code"}
+                  </button>
+                </div>
+                <Secret fresh />
+                {reset && <Secret fresh confirm />}
+              </>
+            ) : signup ? (
+              <>
+                <Photo value={photo} set={P} />
+                <label>
+                  Full name
+                  <input
+                    required
+                    minLength={2}
+                    maxLength={80}
+                    {...field("name")}
+                    autoComplete="name"
+                    placeholder="Your full name"
+                  />
+                </label>
+                {both && (
+                  <div className="row contactpick">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={channel === "email"}
+                      onClick={() => K("email")}
+                    >
+                      <Mail />
+                      Email
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={channel === "phone"}
+                      onClick={() => K("phone")}
+                    >
+                      <Smartphone />
+                      Mobile
+                    </button>
+                  </div>
+                )}
+                {(channel === "email" || dual) && (
+                  <label>
+                    Email address
+                    <input
+                      {...field("email")}
+                      required
+                      autoComplete="email"
+                      type="email"
+                      maxLength="190"
+                      placeholder="you@example.com"
+                    />
+                  </label>
+                )}
+                {(channel === "phone" || dual) && (
+                  <label>
+                    Mobile number
+                    <input
+                      {...field("phone")}
+                      type="tel"
+                      required
+                      autoComplete="tel"
+                      maxLength="24"
+                      placeholder="10-digit Indian mobile number"
+                    />
+                  </label>
+                )}
+                {both && (
+                  <label className="checkbox">
+                    <input
+                      type="checkbox"
+                      disabled={busy}
+                      checked={dual}
+                      onChange={(e) => D(e.target.checked)}
+                    />
+                    Verify both email and mobile
+                  </label>
+                )}
+              </>
+            ) : (
+              <>
+                <label>
+                  {login ? "Email or mobile number" : contactLabel}
+                  <input
+                    type={
+                      reset && !phoneReady
+                        ? "email"
+                        : reset && !emailReady
+                          ? "tel"
+                          : "text"
+                    }
+                    {...field("login")}
+                    required
+                    maxLength={190}
+                    autoComplete="username"
+                    placeholder={
+                      login || both
+                        ? "Email or Indian mobile number"
+                        : contactLabel
+                    }
+                  />
+                </label>
+                {login && (
+                  <>
+                    <Secret />
+                    <button
+                      disabled={busy}
+                      className="forgot"
+                      type="button"
+                      onClick={() => change("reset")}
+                    >
+                      Forgot password?
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+            <button className="dark" disabled={busy}>
+              {busy
+                ? "Please wait…"
+                : login
+                  ? "Sign in"
+                  : challenge
+                    ? signup
+                      ? "Verify & create account"
+                      : "Reset password"
+                    : dual && signup
+                      ? "Send verification codes"
+                      : "Send verification code"}
+              <ArrowRight />
+            </button>
+            {reset && (
+              <button
+                type="button"
+                className="back"
+                disabled={busy}
+                onClick={() => change("login")}
+              >
+                <ArrowLeft />
+                Back to sign in
+              </button>
+            )}
+          </form>
+        )}
+        {reset && !available && (
+          <button
+            type="button"
+            className="back"
+            onClick={() => change("login")}
+          >
+            <ArrowLeft />
+            Back to sign in
+          </button>
+        )}
+      </div>
     </div>
   );
 }
-
 function GeoPin({ point, set }) {
   const [note, N] = useState(""),
     [waiting, W] = useState(false);
@@ -636,9 +898,26 @@ export function Account({
             <Plus />
             Add address
           </button>
+          {checkout && (
+            <fieldset className="pay">
+              <legend>Payment method</legend>
+              <label>
+                <input type="radio" name="payment" value="cod" defaultChecked />
+                <Banknote />
+                Cash on delivery
+              </label>
+              <label className="later">
+                <input type="radio" disabled name="payment" value="online" />
+                <CreditCard />
+                <span>
+                  Pay online<small>UPI, cards & net banking</small>
+                </span>
+                <b>Coming soon</b>
+              </label>
+            </fieldset>
+          )}
           {checkout && address && (
             <>
-              <p>Cash on delivery</p>
               <button
                 disabled={busy}
                 className="dark"

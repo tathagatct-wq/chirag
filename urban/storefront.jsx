@@ -184,9 +184,21 @@ export function Hero({ browse }) {
           <span>Tech Lifestyle</span>
         </h1>
         <p>Premium accessories. Powerful performance.</p>
-        <button className="dark" onClick={() => browse("All")}>
-          Shop Now <ArrowRight />
-        </button>
+        <div className="heroactions">
+          <button className="dark" onClick={() => browse("All")}>
+            Shop Now <ArrowRight />
+          </button>
+          <button
+            className="explore"
+            onClick={() =>
+              document
+                .querySelector("#selling")
+                ?.scrollIntoView({ behavior: "smooth" })
+            }
+          >
+            Best sellers <ChevronRight />
+          </button>
+        </div>
       </div>
     </section>
   );

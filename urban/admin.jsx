@@ -1,3 +1,4 @@
+import { discount } from "./pricing";
 import { MapLink } from "./account";
 import React, { useState, useEffect } from "react";
 import {
@@ -63,6 +64,109 @@ function ListTools({ q, Q, filter, F, opts, page }) {
     </div>
   );
 }
+function Performance({ orders, go, F }) {
+  const day = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+  });
+  const now = Date.now();
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now - (6 - i) * 86400000);
+    return {
+      date: day.format(d),
+      name: d.toLocaleDateString("en-IN", {
+        weekday: "short",
+        timeZone: "Asia/Kolkata",
+      }),
+      value: 0,
+    };
+  });
+  for (const o of orders)
+    if (o.status !== "Cancelled") {
+      const d = days.find((d) => d.date === day.format(new Date(o.date)));
+      if (d) d.value += o.total;
+    }
+  const peak = Math.max(1, ...days.map((d) => d.value));
+  const active = ["Placed", "Packed", "Shipped"];
+  return (
+    <section className="performance">
+      <div className="panel week">
+        <div className="row">
+          <h3>Order value</h3>
+          <small>Last 7 days</small>
+        </div>
+        <strong>{money(days.reduce((n, d) => n + d.value, 0))}</strong>
+        <div className="bars">
+          {days.map((d) => (
+            <div
+              key={d.date}
+              title={d.date + " · " + money(d.value)}
+              aria-label={d.date + " · " + money(d.value)}
+            >
+              <span>
+                <i style={{ height: (100 * d.value) / peak + "%" }} />
+              </span>
+              {d.name}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="panel pending">
+        <h3>Orders in progress</h3>
+        {active.map((v, i) => (
+          <button
+            key={v}
+            onClick={() => {
+              go("Orders");
+              F(v);
+            }}
+          >
+            <i />
+            {["To pack", "Ready to ship", "On the way"][i]}
+            <strong>{orders.filter((o) => o.status === v).length}</strong>
+            <ArrowUpRight />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+function VerificationStatus({ api }) {
+  const [v, set] = useState(null);
+  useEffect(() => {
+    api("admin/verification")
+      .then(set)
+      .catch(() => set({ failed: true }));
+  }, []);
+  return (
+    <div className="verifyconfig">
+      <h3>Customer verification</h3>
+      {!v ? (
+        "Checking configuration…"
+      ) : v.failed ? (
+        "Could not load status."
+      ) : v.preview ? (
+        "Demo mode · Codes appear only in the server terminal."
+      ) : (
+        <>
+          <div className="row">
+            Email · Resend <b>{v.email ? "Configured" : "Setup needed"}</b>
+          </div>
+          <div className="row">
+            SMS · Twilio <b>{v.phone ? "Configured" : "Setup needed"}</b>
+          </div>
+          {(!v.email || !v.phone) && (
+            <small>
+              Set provider credentials in urban/.env and restart the server. See
+              README for details.
+            </small>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function Admin({
   products,
   orders,
@@ -267,6 +371,7 @@ export default function Admin({
                 </button>
               ))}
             </div>
+            <Performance {...{ orders, go, F }} />
             <div className="split">
               {[
                 [
@@ -341,6 +446,7 @@ export default function Admin({
               notify("Store details saved"),
             )}
           >
+            <VerificationStatus api={api} />
             <h3>Contact & store information</h3>
             <p>
               Customers see these details in the footer, contact page and store
@@ -437,7 +543,14 @@ export default function Admin({
                         {p.featured && <Star />}
                       </small>
                     </button>
-                    <strong>{money(p.price)}</strong>
+                    <strong>
+                      {money(p.price)}
+                      {p.price < p.mrp && (
+                        <small className="percent">
+                          {discount(p.mrp, p.price)}% off
+                        </small>
+                      )}
+                    </strong>
                     <Pill
                       value={p.stock ? p.stock + " in stock" : "Sold out"}
                     />

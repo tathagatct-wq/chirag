@@ -1,3 +1,4 @@
+import { Pricing, discount } from "./pricing";
 import { Auth, Account } from "./account";
 import Admin from "./admin";
 import {
@@ -52,6 +53,7 @@ function Store() {
     [orders, O] = state([]),
     [tickets, T] = state([]),
     [settings, Settings] = state(null),
+    [verification, setVerification] = state({}),
     [top, Top] = state([]),
     [search, setSearch] = state(""),
     [hash, H] = state(location.hash),
@@ -70,6 +72,7 @@ function Store() {
     let [v, me] = await Promise.all([api("shop"), api("customer/me")]);
     setCustomer(me);
     Settings(v.settings);
+    setVerification(v.verification);
     Top(v.top);
     P(v.products);
     A(v.admin);
@@ -219,6 +222,7 @@ function Store() {
     run(async () => {
       const order = await api("order", {
         addressId,
+        payment: "cod",
         items: lines.map((p) => ({ id: p.id, price: p.price, qty: bag[p.id] })),
       });
       B({});
@@ -281,9 +285,7 @@ function Store() {
         <button className="pic" onClick={() => details(p)}>
           <Picture p={p} />
         </button>
-        {p.price < p.mrp && (
-          <em>{Math.round(100 - (100 * p.price) / p.mrp)}% OFF</em>
-        )}
+        {p.price < p.mrp && <em>{discount(p.mrp, p.price)}% OFF</em>}
         <button
           className="heart"
           aria-label={"Save " + p.name}
@@ -411,13 +413,16 @@ function Store() {
                   <X />
                 </button>
               )}
-              <nav>
+              <nav className="categorynav">
                 {["All", ...cats].map((c) => (
                   <button
                     key={c}
                     className={cat === c ? "active" : ""}
                     onClick={() => browse(c)}
                   >
+                    {c !== "All" && (
+                      <Picture p={products.find((p) => p.category === c)} />
+                    )}
                     {c === "All" ? "All products" : c}
                   </button>
                 ))}
@@ -443,7 +448,7 @@ function Store() {
       )}
       {modal && (
         <div
-          className="shade"
+          className={modal === "Sign in" ? "shade signshade" : "shade"}
           onClick={(e) => {
             if (e.target === e.currentTarget) open();
           }}
@@ -457,6 +462,7 @@ function Store() {
             </div>
             {modal === "Sign in" && (
               <Auth
+                verification={verification}
                 {...accountProps}
                 checkout={item.checkout}
                 onSuccess={(me) => {
@@ -626,7 +632,13 @@ function Store() {
                   <Picture p={item} />
                 </div>
                 <h2>{item.name}</h2>
-                {price(item)}
+                {price(item)}{" "}
+                {item.price < item.mrp && (
+                  <span className="deal">
+                    {discount(item.mrp, item.price)}% OFF · Save{" "}
+                    {money(item.mrp - item.price)}
+                  </span>
+                )}
                 <p>{item.description}</p>
                 <p>{item.stock} in stock</p>
                 {action(item)}
@@ -688,6 +700,18 @@ function Store() {
                     {money(p.price * bag[p.id])}
                   </div>
                 ))}
+                {lines.some((p) => p.mrp > p.price) && (
+                  <p className="savingrow">
+                    You save{" "}
+                    {money(
+                      lines.reduce(
+                        (a, p) => a + (p.mrp - p.price) * bag[p.id],
+                        0,
+                      ),
+                    )}{" "}
+                    on these items
+                  </p>
+                )}
                 <p className="row">
                   Delivery <span>{fee ? money(fee) : "Free"}</span>
                 </p>
@@ -767,13 +791,13 @@ function Store() {
                   />{" "}
                   Show in Top Selling Products
                 </label>
-                {["name", "category", "price", "mrp", "stock"].map((k) => (
+                {["name", "category", "stock"].map((k) => (
                   <label key={k}>
-                    {k === "mrp"
-                      ? "MRP (₹)"
-                      : k === "price"
-                        ? "Selling price (₹)"
-                        : k}
+                    {k === "name"
+                      ? "Product name"
+                      : k === "category"
+                        ? "Category"
+                        : "Stock quantity"}
                     <input
                       required
                       name={k}
@@ -786,6 +810,7 @@ function Store() {
                     />
                   </label>
                 ))}
+                <Pricing item={item} />
                 <datalist id="categories">
                   {cats.map((c) => (
                     <option key={c}>{c}</option>

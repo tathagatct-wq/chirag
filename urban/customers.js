@@ -25,7 +25,7 @@ function mobile(v) {
 function emailAddress(v) {
   const e = clean(v, 190).toLowerCase();
   requireValue(
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e),
+    /^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(e),
     "Enter a valid email address.",
   );
   return e;
@@ -103,8 +103,13 @@ async function repository(pool) {
       },
       async update(user) {
         const [result] = await pool.execute(
-          "UPDATE urban_customers_v1 SET profile=?, revision=revision+1 WHERE id=? AND revision=?",
-          [JSON.stringify(user.profile), user.id, user.revision],
+          "UPDATE urban_customers_v1 SET profile=?, credential=?, revision=revision+1 WHERE id=? AND revision=?",
+          [
+            JSON.stringify(user.profile),
+            user.credential,
+            user.id,
+            user.revision,
+          ],
         );
         requireValue(result.affectedRows === 1, stale, 409);
       },
@@ -166,52 +171,107 @@ function derive(password, salt) {
     maxmem: 64 * 1024 * 1024,
   });
 }
-async function rotate(req, userId) {
+function validPassword(p) {
+  requireValue(
+    typeof p === "string" && p.trim().length >= 10 && p.length <= 128,
+    "Use a password of 10–128 characters.",
+  );
+}
+async function credential(password) {
+  const salt = id();
+  return salt + ":" + (await derive(password, salt)).toString("hex");
+}
+function sessionVersion(user) {
+  return crypto.createHash("sha256").update(user.credential).digest("hex");
+}
+async function rotate(req, user) {
   await new Promise((ok, fail) =>
     req.session.regenerate((err) => (err ? fail(err) : ok())),
   );
-  req.session.customerId = userId;
+  req.session.customerId = user.id;
+  req.session.version = sessionVersion(user);
 }
 async function accounts(pool, api, transact) {
   const store = await repository(pool);
   async function current(req) {
     const user =
       req.session.customerId && (await store.get("id", req.session.customerId));
-    requireValue(user, "Please sign in to continue.", 401);
+    requireValue(
+      user && req.session.version === sessionVersion(user),
+      "Please sign in to continue.",
+      401,
+    );
     return user;
   }
-  api("post", "customer/signup", async (b, req) => {
-    throttle(req.ip);
-    const phone = b.phone ? mobile(b.phone) : null,
-      email = b.email ? emailAddress(b.email) : null;
-    requireValue(phone || email, "Enter your email, mobile number or both.");
+  const otp = require("./otp").verification();
+  api("get", "admin/verification", () => require("./otp").channels());
+  api("post", "customer/code", async (b, req) => {
+    throttle(req.ip + "|" + req.path);
+    requireValue(["signup", "reset"].includes(b.purpose));
+    const contacts = {};
+    if (b.phone) contacts.phone = mobile(b.phone);
+    if (b.email) contacts.email = emailAddress(b.email);
+    const entries = Object.entries(contacts);
     requireValue(
-      typeof b.password === "string" &&
-        b.password.trim().length >= 10 &&
-        b.password.length <= 128,
-      "Use a password of 10–128 characters.",
+      entries.length > 0 && (b.purpose === "signup" || entries.length === 1),
+      "Choose an email address or mobile number.",
     );
+    let version = null;
+    for (const [kind, target] of entries) {
+      const u = await store.get(kind, target);
+      if (b.purpose === "signup") requireValue(!u, duplicate, 409);
+      if (u) version = u.credential;
+    }
+    req.session.otpSession ??= id();
+    return otp.issue({
+      purpose: b.purpose,
+      contacts,
+      session: req.session.otpSession,
+      ip: req.ip,
+      version,
+    });
+  });
+  api("post", "customer/reset", async (b, req) => {
+    throttle(req.ip + "|" + req.path);
+    validPassword(b.password);
+    const challenge = otp.consume(b, "reset", req.session.otpSession);
+    const [kind, target] = Object.entries(challenge.contacts)[0];
+    const u = await store.get(kind, target);
+    requireValue(
+      u && u.credential === challenge.version,
+      "Request a new verification code.",
+    );
+    u.credential = await credential(b.password);
+    await store.update(u);
+    await new Promise((ok, fail) =>
+      req.session.destroy((err) => (err ? fail(err) : ok())),
+    );
+    return true;
+  });
+  api("post", "customer/signup", async (b, req) => {
+    throttle(req.ip + "|" + req.path);
+    validPassword(b.password);
     const profile = {
       name: clean(b.name, 80, 2),
       photo: photo(b.photo),
       addresses: [],
       defaultId: null,
     };
-    const salt = id();
+    const { contacts } = otp.consume(b, "signup", req.session.otpSession);
     const u = {
       id: id(),
-      phone,
-      email,
+      phone: contacts.phone || null,
+      email: contacts.email || null,
       profile,
-      credential: salt + ":" + (await derive(b.password, salt)).toString("hex"),
+      credential: await credential(b.password),
       revision: 0,
     };
     await store.insert(u);
-    await rotate(req, u.id);
+    await rotate(req, u);
     return view(u);
   });
   api("post", "customer/login", async (b, req) => {
-    throttle(req.ip);
+    throttle(req.ip + "|" + req.path);
     const login = clean(b.login, 190),
       email = login.includes("@");
     const u = await store.get(
@@ -229,12 +289,20 @@ async function accounts(pool, api, transact) {
       "Email, mobile number or password is incorrect.",
       401,
     );
-    await rotate(req, u.id);
+    await rotate(req, u);
     return view(u);
   });
-  api("get", "customer/me", async (_, req) =>
-    req.session.customerId ? view(await current(req)) : null,
-  );
+  api("get", "customer/me", async (_, req) => {
+    if (!req.session.customerId) return null;
+    try {
+      return view(await current(req));
+    } catch (err) {
+      if (err.codeHttp !== 401) throw err;
+      delete req.session.customerId;
+      delete req.session.version;
+      return null;
+    }
+  });
   api("get", "customer/orders", async (_, req) => {
     const u = await current(req);
     return transact((s) => s.orders.filter((o) => o.customerId === u.id));

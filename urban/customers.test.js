@@ -20,7 +20,13 @@ test(
     const origin = "http://127.0.0.1:" + port;
     const child = spawn(process.execPath, [join(__dirname, "server.js")], {
       cwd,
-      env: { ...process.env, DEMO: "1", PORT: String(port) },
+      env: {
+        ...process.env,
+        NODE_ENV: "test",
+        OTP_PREVIEW: "1",
+        DEMO: "1",
+        PORT: String(port),
+      },
       stdio: ["ignore", "pipe", "inherit"],
     });
     t.after(async () => {
@@ -52,6 +58,20 @@ test(
         return result;
       };
     }
+    const codes = {};
+    child.stdout.on("data", (chunk) => {
+      for (const m of chunk
+        .toString()
+        .matchAll(/DEMO OTP\] (signup|reset) (email|phone) (\d{6})/g))
+        codes[m[2]] = m[3];
+    });
+    async function challenge(send, purpose, contacts) {
+      const r = await send("customer/code", { purpose, ...contacts });
+      assert.equal(r.preview, true);
+      assert.equal(r.code, undefined);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      return { token: r.token, codes: { ...codes } };
+    }
     const a = browser(),
       b = browser();
     const password = crypto.randomBytes(15).toString("hex"),
@@ -59,15 +79,29 @@ test(
       phone = "9000000001";
     await a("order", {}, 401);
     await a("customer/signup", { name: "Example", password }, 400);
-    const me = await a("customer/signup", { email, name: "Example", password });
+    await a("customer/signup", { email, name: "Example", password }, 400);
+    const verify = await challenge(a, "signup", { email });
+    await b("customer/signup", { ...verify, name: "Example", password }, 400);
+    await a(
+      "customer/signup",
+      { ...verify, codes: { email: "invalid" }, name: "Example", password },
+      400,
+    );
+    const me = await a("customer/signup", {
+      ...verify,
+      name: "Example",
+      password,
+      phone,
+    });
+    assert.equal(me.phone, null);
     assert.ok(!("credential" in me));
     await b(
-      "customer/signup",
-      { email: email.toUpperCase(), name: "Other", password },
+      "customer/code",
+      { purpose: "signup", email: email.toUpperCase() },
       409,
     );
     const other = await b("customer/signup", {
-      phone,
+      ...(await challenge(b, "signup", { phone })),
       name: "Other",
       password,
     });
@@ -104,6 +138,7 @@ test(
       address: "Ignored address",
     };
     await b("order", order, 400);
+    await a("order", { ...order, payment: "online" }, 400);
     await a("order", order);
     await a("customer/address", { action: "remove", id: selected });
     assert.deepEqual(await b("customer/orders"), []);
@@ -122,5 +157,32 @@ test(
       (await b("customer/login", { login: "+91 " + phone, password })).id,
       other.id,
     );
+    const c = browser(),
+      newPassword = crypto.randomBytes(16).toString("hex");
+    const reset = await challenge(c, "reset", { email });
+    await c("customer/signup", { ...reset, name: "Example", password }, 400);
+    await c("customer/reset", { ...reset, password: newPassword });
+    await c("customer/reset", { ...reset, password }, 400);
+    await a("customer/orders", undefined, 401);
+    await c("customer/login", { login: email, password }, 401);
+    assert.equal(
+      (await c("customer/login", { login: email, password: newPassword })).id,
+      me.id,
+    );
+    const d = browser(),
+      pair = { email: "dual@example.org", phone: "9000000002" };
+    const both = await challenge(d, "signup", pair);
+    await d(
+      "customer/signup",
+      { ...both, codes: { email: both.codes.email }, name: "Dual", password },
+      400,
+    );
+    const dual = await d("customer/signup", {
+      ...both,
+      name: "Dual",
+      password,
+    });
+    assert.equal(dual.phone, pair.phone);
+    assert.equal(dual.email, pair.email);
   },
 );

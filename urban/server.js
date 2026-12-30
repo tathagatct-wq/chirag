@@ -78,11 +78,9 @@ async function init() {
   await transact(require("./collection"), true);
   deliveryFor = await require("./customers")(pool, api, transact);
   app.use((e, r, res, next) =>
-    res
-      .status(e.codeHttp || 500)
-      .json({
-        error: e.codeHttp ? e.message : "Request failed. Please retry.",
-      }),
+    res.status(e.codeHttp || 500).json({
+      error: e.codeHttp ? e.message : "Request failed. Please retry.",
+    }),
   );
   app.listen(+process.env.PORT || 3100, "127.0.0.1", () =>
     console.log(
@@ -161,6 +159,7 @@ api("get", "shop", (_, r) =>
       )
       .map((p) => p.id);
     return {
+      verification: require("./otp").channels(),
       products: s.products,
       settings: s.settings,
       top,
@@ -305,6 +304,10 @@ api("post", "admin/status", (b) =>
 );
 api("post", "order", async (b, req) => {
   const delivery = await deliveryFor(req, b.addressId);
+  check(
+    b.payment === undefined || b.payment === "cod",
+    "Only cash on delivery is available.",
+  );
   const { items } = b;
   return transact((s) => {
     check(Array.isArray(items) && items.length && items.length <= 100);
@@ -329,6 +332,7 @@ api("post", "order", async (b, req) => {
       ...delivery,
       lines,
       total,
+      payment: "cod",
       status: "Placed",
     };
     s.orders.unshift(o);
