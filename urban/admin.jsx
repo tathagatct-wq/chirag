@@ -153,7 +153,7 @@ function VerificationStatus({ api }) {
             Email · Resend <b>{v.email ? "Configured" : "Setup needed"}</b>
           </div>
           <div className="row">
-            SMS · Twilio <b>{v.phone ? "Configured" : "Setup needed"}</b>
+            SMS · Twilio Verify <b>{v.phone ? "Configured" : "Setup needed"}</b>
           </div>
           {(!v.email || !v.phone) && (
             <small>

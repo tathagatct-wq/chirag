@@ -16,9 +16,9 @@ function channels() {
   return {
     email: !!(env.RESEND_API_KEY && env.OTP_EMAIL_FROM),
     phone: !!(
-      env.TWILIO_ACCOUNT_SID &&
+      /^AC[0-9a-f]{32}$/i.test(env.TWILIO_ACCOUNT_SID || "") &&
       env.TWILIO_AUTH_TOKEN &&
-      env.TWILIO_FROM
+      /^VA[0-9a-f]{32}$/i.test(env.TWILIO_VERIFY_SERVICE_SID || "")
     ),
     preview,
   };
@@ -34,45 +34,96 @@ async function deliver(kind, target, purpose, code) {
     console.log("[DEMO OTP]", purpose, kind, code);
     return;
   }
-  const mail = kind === "email";
-  const sid = env.TWILIO_ACCOUNT_SID;
-  const url = mail
-    ? "https://api.resend.com/emails"
-    : "https://api.twilio.com/2010-04-01/Accounts/" +
-      encodeURIComponent(sid) +
-      "/Messages.json";
-  const headers = mail
-    ? {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + env.RESEND_API_KEY,
-      }
-    : {
-        Authorization:
-          "Basic " +
-          Buffer.from(sid + ":" + env.TWILIO_AUTH_TOKEN).toString("base64"),
-      };
-  const body = mail
-    ? JSON.stringify({
-        from: env.OTP_EMAIL_FROM,
-        to: [target],
-        subject: "Urban Mobile verification code",
-        text,
-      })
-    : new URLSearchParams({
-        From: env.TWILIO_FROM,
-        To: "+91" + target,
-        Body: text,
-      });
-  const response = await fetch(url, {
+  if (kind === "phone") {
+    const result = await twilio("Verifications", {
+      To: "+91" + target,
+      Channel: "sms",
+    });
+    if (
+      !result ||
+      result.status !== "pending" ||
+      result.to !== "+91" + target ||
+      result.channel !== "sms" ||
+      result.service_sid !== env.TWILIO_VERIFY_SERVICE_SID ||
+      !/^VE[0-9a-f]{32}$/i.test(result.sid || "")
+    )
+      throw Error("Unexpected verification response");
+    return result.sid;
+  }
+  const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    headers,
-    body,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + env.RESEND_API_KEY,
+    },
+    body: JSON.stringify({
+      from: env.OTP_EMAIL_FROM,
+      to: [target],
+      subject: "Urban Mobile verification code",
+      text,
+    }),
     signal: AbortSignal.timeout(10000),
     redirect: "error",
   });
   if (!response.ok) throw Error("Provider refused delivery");
 }
-function verification({ send = deliver, now = Date.now } = {}) {
+async function twilio(action, parameters) {
+  const response = await fetch(
+    "https://verify.twilio.com/v2/Services/" +
+      env.TWILIO_VERIFY_SERVICE_SID +
+      "/" +
+      action,
+    {
+      method: "POST",
+      headers: {
+        Authorization:
+          "Basic " +
+          Buffer.from(
+            env.TWILIO_ACCOUNT_SID + ":" + env.TWILIO_AUTH_TOKEN,
+          ).toString("base64"),
+      },
+      body: new URLSearchParams(parameters),
+      signal: AbortSignal.timeout(10000),
+      redirect: "error",
+    },
+  );
+  if (!response.ok) {
+    const details = await response.json().catch(() => ({}));
+    // Report only the numeric provider error. Never log numbers, OTPs or credentials.
+    console.warn(
+      "[SMS verification]",
+      action,
+      response.status,
+      Number.isInteger(details?.code) ? details.code : "",
+    );
+    if (
+      action === "VerificationCheck" &&
+      (response.status === 404 || details?.code === 60202)
+    )
+      return null;
+    throw Error("SMS verification provider error");
+  }
+  return response.json();
+}
+async function checkPhone(sid, target, code) {
+  const result = await twilio("VerificationCheck", {
+    VerificationSid: sid,
+    Code: code,
+  });
+  if (!result) return false;
+  return (
+    result.status === "approved" &&
+    result.sid === sid &&
+    result.to === "+91" + target &&
+    result.channel === "sms" &&
+    result.service_sid === env.TWILIO_VERIFY_SERVICE_SID
+  );
+}
+function verification({
+  send = deliver,
+  verifyPhone = checkPhone,
+  now = Date.now,
+} = {}) {
   const secret = randomBytes(32),
     pending = new Map(),
     limits = new Map();
@@ -130,7 +181,8 @@ function verification({ send = deliver, now = Date.now } = {}) {
       hashes: {},
     };
     for (const [kind, target] of pairs) {
-      record.hashes[kind] = digest(token, codes[kind]);
+      if (kind !== "phone" || preview)
+        record.hashes[kind] = digest(token, codes[kind]);
       limits.set("sent:" + purpose + target, { end: now() + cooldown });
     }
     for (const [key, previous] of pending) {
@@ -140,9 +192,14 @@ function verification({ send = deliver, now = Date.now } = {}) {
     try {
       if (purpose !== "reset" || version)
         await Promise.all(
-          pairs.map(([kind, target]) =>
-            send(kind, target, purpose, codes[kind]),
-          ),
+          pairs.map(async ([kind, target]) => {
+            const sid = await send(kind, target, purpose, codes[kind]);
+            if (kind === "phone" && !preview) {
+              if (!/^VE[0-9a-f]{32}$/i.test(sid || ""))
+                throw Error("Missing verification SID");
+              record.phoneVerification = sid;
+            }
+          }),
         );
     } catch {
       fail(
@@ -153,7 +210,7 @@ function verification({ send = deliver, now = Date.now } = {}) {
     pending.set(token, record);
     return { token, retryAfter: 60, expiresIn: 300, preview };
   }
-  function consume({ token, codes }, purpose, session) {
+  async function consume({ token, codes }, purpose, session) {
     prune();
     const item = pending.get(token);
     if (
@@ -163,24 +220,51 @@ function verification({ send = deliver, now = Date.now } = {}) {
       item.session !== session
     )
       fail("Request a new verification code.");
-    const matches = Object.keys(item.hashes).map((k) => {
-      const value = codes?.[k];
-      return (
-        typeof value === "string" &&
-        /^\d{6}$/.test(value) &&
-        timingSafeEqual(digest(token, value), item.hashes[k])
-      );
-    });
-    if (!matches.every(Boolean) || (!item.version && purpose === "reset")) {
-      if (--item.attempts <= 0) pending.delete(token);
-      fail(
-        item.attempts
-          ? "Incorrect verification code. Please try again."
-          : "Request a new code to continue.",
-      );
+    if (item.checking)
+      fail("Verification is already in progress. Please wait.", 409);
+    item.checking = true;
+    try {
+      const matches = Object.keys(item.contacts).every((k) => {
+        const value = codes?.[k];
+        return (
+          typeof value === "string" &&
+          /^\d{6}$/.test(value) &&
+          ((k === "phone" && !preview) ||
+            timingSafeEqual(digest(token, value), item.hashes[k]))
+        );
+      });
+      let valid = matches && (purpose !== "reset" || !!item.version);
+      if (valid && item.contacts.phone && !preview) {
+        try {
+          valid =
+            !!item.phoneVerification &&
+            (await verifyPhone(
+              item.phoneVerification,
+              item.contacts.phone,
+              codes.phone,
+            ));
+        } catch {
+          fail("Could not check the SMS code. Please try again.", 503);
+        }
+      }
+      // A concurrent resend or an expiry may invalidate the challenge during the provider request.
+      if (pending.get(token) !== item || item.expires <= now()) {
+        pending.delete(token);
+        fail("Request a new verification code.");
+      }
+      if (!valid) {
+        if (--item.attempts <= 0) pending.delete(token);
+        fail(
+          item.attempts
+            ? "Incorrect verification code. Please try again."
+            : "Request a new code to continue.",
+        );
+      }
+      pending.delete(token);
+      return item;
+    } finally {
+      item.checking = false;
     }
-    pending.delete(token);
-    return item;
   }
   return { issue, consume };
 }

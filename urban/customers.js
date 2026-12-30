@@ -234,7 +234,7 @@ async function accounts(pool, api, transact) {
   api("post", "customer/reset", async (b, req) => {
     throttle(req.ip + "|" + req.path);
     validPassword(b.password);
-    const challenge = otp.consume(b, "reset", req.session.otpSession);
+    const challenge = await otp.consume(b, "reset", req.session.otpSession);
     const [kind, target] = Object.entries(challenge.contacts)[0];
     const u = await store.get(kind, target);
     requireValue(
@@ -257,7 +257,7 @@ async function accounts(pool, api, transact) {
       addresses: [],
       defaultId: null,
     };
-    const { contacts } = otp.consume(b, "signup", req.session.otpSession);
+    const { contacts } = await otp.consume(b, "signup", req.session.otpSession);
     const u = {
       id: id(),
       phone: contacts.phone || null,

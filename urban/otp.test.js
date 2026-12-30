@@ -25,21 +25,21 @@ test("expiry, cooldown, purpose, retry limit and single-use verification", async
   });
   let r = await issue();
   await assert.rejects(issue(), { codeHttp: 429 });
-  assert.throws(() => service.consume(r, "reset", options.session));
+  await assert.rejects(() => service.consume(r, "reset", options.session));
   now += 60001;
   let r2 = await issue();
-  assert.throws(() => service.consume(r, "signup", options.session));
+  await assert.rejects(() => service.consume(r, "signup", options.session));
   const consume = () => service.consume(r2, "signup", options.session);
-  consume();
-  assert.throws(consume);
+  await consume();
+  await assert.rejects(consume);
   now += 60001;
   r2 = await issue();
   now += 300001;
-  assert.throws(consume);
+  await assert.rejects(consume);
   r2 = await issue();
   for (let i = 0; i < 5; i++)
-    assert.throws(() =>
+    await assert.rejects(() =>
       service.consume({ ...r2, codes: {} }, "signup", options.session),
     );
-  assert.throws(consume);
+  await assert.rejects(consume);
 });
