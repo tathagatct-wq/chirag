@@ -1,3 +1,4 @@
+import { DeliveryInfo } from "./order";
 import React, { useState, useEffect, useRef } from "react";
 import {
   ArrowRight,
@@ -16,7 +17,6 @@ import {
   Mail,
   Smartphone,
   CreditCard,
-  Banknote,
   ChevronRight,
   UserRound,
   MapPinned,
@@ -154,6 +154,7 @@ export function Auth({
   run,
   busy,
   onSuccess,
+  signupFirst,
   checkout,
   clear,
   verification,
@@ -168,7 +169,7 @@ export function Auth({
       ? "Email address"
       : "Mobile number";
 
-  const [mode, setMode] = useState("login"),
+  const [mode, setMode] = useState(signupFirst ? "signup" : "login"),
     [data, setData] = useState({ login: "", email: "", phone: "", name: "" }),
     [photo, P] = useState(""),
     [challenge, C] = useState(null),
@@ -547,8 +548,8 @@ function GeoPin({ point, set }) {
         {waiting ? "Locating…" : "Use current location"}
       </button>
       <small>
-        Optional GPS pin for delivery. Please also fill in the street address
-        and PIN code.
+        Optional GPS pin for delivery and route estimates using a map provider.
+        Please also fill in the street address and PIN code.
       </small>
       {note && <small role="status">{note}</small>}
       {point && (
@@ -682,6 +683,9 @@ export function Account({
   place,
   total,
   logout,
+  welcome,
+  track,
+  upiReady,
 }) {
   const [page, setPage] = useState(checkout ? "addresses" : "overview"),
     [selected, select] = useState(customer.defaultId),
@@ -692,6 +696,21 @@ export function Account({
   useEffect(() => {
     if (ref.current) ref.current.closest("aside").scrollTop = 0;
   }, [page]);
+  useEffect(() => {
+    if (page !== "orders") return;
+    let cancelled = false;
+    const id = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const data = await api("customer/orders");
+        if (!cancelled) setOrders(data);
+      } catch {}
+    }, 10000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [page, api]);
   function go(next) {
     clear();
     setPage(next);
@@ -727,6 +746,7 @@ export function Account({
               {customer.phone && <small>+91 {customer.phone}</small>}
             </div>
           </div>
+          {welcome}
           <div className="accountmenu">
             <button
               onClick={() => {
@@ -814,6 +834,13 @@ export function Account({
               <p>
                 {o.address} – {o.pin}
               </p>
+              <DeliveryInfo o={o} />
+              <button className="accent follow" onClick={() => track(o)}>
+                {o.status === "Awaiting payment"
+                  ? "Continue payment"
+                  : "Track order"}
+                <ChevronRight />
+              </button>
             </div>
           ))}
         </>
@@ -899,31 +926,26 @@ export function Account({
             Add address
           </button>
           {checkout && (
-            <fieldset className="pay">
-              <legend>Payment method</legend>
-              <label>
-                <input type="radio" name="payment" value="cod" defaultChecked />
-                <Banknote />
-                Cash on delivery
-              </label>
-              <label className="later">
-                <input type="radio" disabled name="payment" value="online" />
-                <CreditCard />
+            <div className="payChoice">
+              <CreditCard />
+              <div>
+                <b>UPI · Prepaid only</b>
                 <span>
-                  Pay online<small>UPI, cards & net banking</small>
+                  {upiReady
+                    ? "Pay by QR or UPI app. We’ll confirm your order after verifying the payment."
+                    : "UPI checkout is not set up yet. Please contact the shop."}
                 </span>
-                <b>Coming soon</b>
-              </label>
-            </fieldset>
+              </div>
+            </div>
           )}
           {checkout && address && (
             <>
               <button
-                disabled={busy}
+                disabled={busy || !upiReady}
                 className="dark"
                 onClick={() => place(address.id)}
               >
-                Place order · {total}
+                Continue to UPI · {total}
               </button>
             </>
           )}

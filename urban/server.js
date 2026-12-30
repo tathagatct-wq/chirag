@@ -14,7 +14,8 @@ function secret(k) {
 }
 const key = process.env.ADMIN_PASSWORD || secret("admin-key"),
   initial = { products: require("./catalog"), orders: [] };
-let transact, deliveryFor;
+const fulfilment = require("./fulfilment");
+let transact;
 function check(ok, msg = "Please check your details", status = 400) {
   if (!ok) throw Object.assign(new Error(msg), { codeHttp: status });
 }
@@ -28,7 +29,7 @@ async function init() {
           ? JSON.parse(fs.readFileSync(file))
           : structuredClone(initial),
         out = fn(state);
-      if (write) {
+      if (write && (write !== "clock" || out)) {
         fs.writeFileSync(file + ".tmp", JSON.stringify(state));
         fs.renameSync(file + ".tmp", file);
       }
@@ -61,7 +62,7 @@ async function init() {
         );
         const state = JSON.parse(row.payload),
           result = fn(state);
-        if (write)
+        if (write && (write !== "clock" || result))
           await c.execute("UPDATE urban_shop_v1 SET payload=? WHERE id=1", [
             JSON.stringify(state),
           ]);
@@ -76,7 +77,29 @@ async function init() {
     };
   }
   await transact(require("./collection"), true);
-  deliveryFor = await require("./customers")(pool, api, transact);
+  const raw = transact;
+  // New reads reflect due transitions, even after sleep or a restart.
+  transact = (fn, write = false) =>
+    raw((s) => {
+      fulfilment.advance(s);
+      return fn(s);
+    }, write);
+  let sweeping = false;
+  const tick = async () => {
+    if (sweeping) return;
+    sweeping = true;
+    try {
+      await raw(fulfilment.advance, "clock");
+    } catch (err) {
+      console.error("Dispatch clock", err.code || "unavailable");
+    } finally {
+      sweeping = false;
+    }
+  };
+  await tick();
+  setInterval(tick, 15000).unref();
+  const customers = await require("./customers")(pool, api, transact);
+  fulfilment.register(api, transact, customers);
   app.use((e, r, res, next) =>
     res.status(e.codeHttp || 500).json({
       error: e.codeHttp ? e.message : "Request failed. Please retry.",
@@ -147,7 +170,7 @@ api("get", "shop", (_, r) =>
   transact((s) => {
     const sales = new Map();
     for (const o of s.orders)
-      if (o.status !== "Cancelled")
+      if (o.status !== "Cancelled" && !fulfilment.pending(o))
         for (const l of o.lines)
           sales.set(l.id, (sales.get(l.id) || 0) + l.qty);
     const top = s.products
@@ -161,7 +184,16 @@ api("get", "shop", (_, r) =>
     return {
       verification: require("./otp").channels(),
       products: s.products,
-      settings: s.settings,
+      settings: r.session.admin
+        ? s.settings
+        : {
+            address: s.settings.address,
+            email: s.settings.email,
+            phone: s.settings.phone,
+            hours: s.settings.hours,
+            returns: s.settings.returns,
+            upiReady: !!s.settings.upi,
+          },
       top,
       admin: !!r.session.admin,
     };
@@ -181,6 +213,7 @@ api("post", "admin/settings", (b) =>
       "Enter a valid phone number",
     );
     s.settings = {
+      ...fulfilment.config(b, s.settings),
       address: field(b.address, 300),
       hours: field(b.hours, 120),
       returns: field(b.returns, 1500),
@@ -282,71 +315,6 @@ api("post", "admin/remove", (b) =>
     s.products = s.products.filter((p) => p.id !== b.id);
     return true;
   }, true),
-);
-api("post", "admin/status", (b) =>
-  transact((s) => {
-    const o = s.orders.find((o) => o.id === b.id);
-    check(
-      o &&
-        ["Placed", "Packed", "Shipped", "Delivered", "Cancelled"].includes(
-          b.status,
-        ) &&
-        !["Delivered", "Cancelled"].includes(o.status),
-    );
-    if (b.status === "Cancelled")
-      for (let line of o.lines) {
-        let p = s.products.find((p) => p.id === line.id);
-        if (p) p.stock += line.qty;
-      }
-    o.status = b.status;
-    return true;
-  }, true),
-);
-api("post", "order", async (b, req) => {
-  const delivery = await deliveryFor(req, b.addressId);
-  check(
-    b.payment === undefined || b.payment === "cod",
-    "Only cash on delivery is available.",
-  );
-  const { items } = b;
-  return transact((s) => {
-    check(Array.isArray(items) && items.length && items.length <= 100);
-    let lines = items.map(({ id, qty, price }) => {
-      let p = s.products.find((x) => x.id === id);
-      check(
-        p &&
-          price === p.price &&
-          Number.isInteger(qty) &&
-          qty > 0 &&
-          qty <= p.stock,
-        "Price or stock changed. Refresh your bag.",
-      );
-      p.stock -= qty;
-      return { id, name: p.name, price, qty };
-    });
-    let subtotal = lines.reduce((a, l) => a + l.price * l.qty, 0),
-      total = subtotal + (subtotal < 999 ? 59 : 0);
-    let o = {
-      id: id().slice(0, 12).toUpperCase(),
-      date: new Date(),
-      ...delivery,
-      lines,
-      total,
-      payment: "cod",
-      status: "Placed",
-    };
-    s.orders.unshift(o);
-    return { id: o.id, total };
-  }, true);
-});
-api("post", "track", (b) =>
-  transact((s) => {
-    const o = s.orders.find(
-      (o) => o.id === String(b.id).trim().toUpperCase() && o.phone === b.phone,
-    );
-    check(o, "Order not found. Check the order ID and phone number.", 404);
-    return { id: o.id, status: o.status, total: o.total, lines: o.lines };
-  }),
 );
 init().catch((e) => {
   console.error(e.code || e.message);

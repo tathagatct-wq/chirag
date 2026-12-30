@@ -312,7 +312,7 @@ export function Bottom({ settings: s, open, browse, home, jump }) {
       <section className="benefits wrap">
         {[
           [Truck, "Free delivery", "Orders of ₹999 or more"],
-          [Wallet, "Cash on delivery", "Pay when your order arrives"],
+          [Wallet, "Pay online via UPI", "Prepaid orders only"],
           [Package, "Track your order", "Check your latest status"],
           [Headphones, "Store support", "Talk to our team"],
         ].map(([Icon, title, txt], i) => (
@@ -352,11 +352,11 @@ export function Bottom({ settings: s, open, browse, home, jump }) {
             ],
             [
               "How can I pay for my order?",
-              "Choose cash on delivery at checkout and pay when your parcel arrives.",
+              "You can pay online via UPI. We accept prepaid orders only.",
             ],
             [
               "How do I track an order?",
-              "Select Track order and enter the order ID shown at checkout and your 10-digit mobile number.",
+              "Open My orders or enter your order ID and delivery phone number in Track order. Once a partner is assigned, you’ll see their name and a call button.",
             ],
             ["Can I cancel or return an order?", s.returns],
             ["Where is your store?", s.address + ". " + s.hours],
@@ -473,16 +473,18 @@ export function Chat({ settings: s, open, products, home, browse, count }) {
       : [];
     const reply = /track|order status|order kaha/i.test(text)
       ? "Use your order ID and the phone number you entered at checkout."
-      : /delivery|shipping|delivery charge/i.test(text)
-        ? "Delivery is ₹59, or free on orders of ₹999 or more."
-        : /return|cancel|refund/i.test(text)
-          ? s.returns
-          : /open|store|address|hours|location|contact|shop|timing|dukan|dukaan|pata|number/i.test(
-                text,
-              )
-            ? [s.address, s.hours, s.phone, s.email].filter(Boolean).join(" · ")
-            : /cash|cod|pay/i.test(text)
-              ? "Pay by cash on delivery."
+      : /cash|cod|pay|upi/i.test(text)
+        ? "You can pay online via UPI. We accept prepaid orders only."
+        : /delivery|shipping|delivery charge/i.test(text)
+          ? "Delivery is ₹59, or free on orders of ₹999 or more."
+          : /return|cancel|refund/i.test(text)
+            ? s.returns
+            : /open|store|address|hours|location|contact|shop|timing|dukan|dukaan|pata|number/i.test(
+                  text,
+                )
+              ? [s.address, s.hours, s.phone, s.email]
+                  .filter(Boolean)
+                  .join(" · ")
               : match.length
                 ? match
                     .map(

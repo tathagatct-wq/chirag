@@ -1,0 +1,645 @@
+/* Account perks and checkout */
+.welcomeGift,
+.giftChoice,
+.assigned,
+.arrival,
+.payChoice {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 18px;
+  border-radius: 18px;
+  line-height: 1.45;
+  font-size: 14px;
+  margin-block: 16px;
+  background: #f4f2ff;
+  color: #352285;
+}
+.welcomeGift {
+  background:
+    radial-gradient(
+      circle at 80% 155%,
+      #7659ff 0%,
+      #5d3feb 27%,
+      transparent 54%
+    ),
+    linear-gradient(110deg, #211945, #4723c3);
+  color: white;
+  padding: 22px 3%;
+  margin-top: 24px;
+  margin-bottom: 0;
+  gap: 20px;
+}
+.welcomeGift b {
+  font-size: 21px;
+  letter-spacing: -0.5px;
+}
+.welcomeGift span,
+.giftChoice span,
+.assigned span,
+.arrival span,
+.payChoice span {
+  display: block;
+  font-size: 13px;
+  margin-top: 2px;
+}
+.welcomeGift span {
+  color: #e2dcff;
+}
+.giftIcon,
+.initials,
+.teamEmpty > svg {
+  background: #fff2;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 17px;
+  flex-shrink: 0;
+}
+.giftIcon svg {
+  width: 27px;
+  height: 27px;
+}
+.welcomeGift button,
+.assigned a,
+.giftChoice button {
+  margin-left: auto;
+  white-space: nowrap;
+  background: white;
+  color: #4525bd;
+  border-radius: 12px;
+  padding: 12px 18px;
+}
+.welcomeGift button:hover,
+.giftChoice button:hover {
+  background: #e9e4ff;
+}
+.welcomeGift button svg,
+.assigned a svg,
+.giftChoice button svg {
+  width: 17px;
+  height: 17px;
+}
+.welcomeGift.compactGift {
+  flex-wrap: wrap;
+  padding: 18px;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.compactGift .giftIcon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.compactGift b {
+  font-size: 17px;
+}
+.compactGift button {
+  width: 100%;
+  padding: 10px;
+}
+.giftChoice button,
+.assigned a {
+  padding: 10px;
+  font-size: 13px;
+}
+.giftChoice,
+.assigned {
+  gap: 10px;
+  padding: 14px;
+}
+.payChoice {
+  align-items: flex-start;
+}
+.assigned,
+.arrival,
+.statusBox {
+  overflow-wrap: anywhere;
+}
+.assigned {
+  background: #edfaf5;
+  color: #175a46;
+}
+.assigned a {
+  color: #14604a;
+}
+.assigned b,
+.arrival b {
+  font-size: 16px;
+}
+.follow {
+  padding: 10px 0 0;
+}
+.orderView {
+  font-size: 14px;
+}
+.orderView svg,
+.dispatchOrder svg,
+.partner svg {
+  width: 17px;
+  height: 17px;
+}
+.orderView > .row {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.statusBox {
+  margin: 18px 0;
+  background: #f6f5fc;
+  border: 1px solid #e6e2f8;
+  border-radius: 18px;
+  padding: 20px;
+  color: #352285;
+  display: grid;
+  gap: 7px;
+  line-height: 1.55;
+}
+.statusBox > strong {
+  font-size: 22px;
+  letter-spacing: -0.6px;
+}
+.stages {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 14px -8px 0;
+  text-align: center;
+  font-weight: 750;
+  font-size: 12px;
+  color: #67637e;
+}
+.stages div {
+  position: relative;
+}
+.stages div:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  width: 100%;
+  right: 50%;
+  height: 2px;
+  background: #dcd9f0;
+}
+.stages div.reached:not(:first-child)::before {
+  background: var(--violet);
+}
+.stages i {
+  display: grid;
+  place-items: center;
+  position: relative;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+  font-style: normal;
+  background: #e7e4f5;
+}
+.stages .reached {
+  color: var(--violet);
+}
+.stages .reached i {
+  color: white;
+  background: var(--violet);
+}
+.prepay {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  padding: 8px 0 22px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 22px;
+}
+.prepay strong {
+  font-size: 32px;
+  letter-spacing: -1.5px;
+}
+.prepay .subtle {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 13px;
+  color: #614a96;
+}
+.prepay form {
+  width: 100%;
+}
+.prepay > button {
+  word-break: break-all;
+  color: var(--violet);
+}
+.prepay img {
+  max-width: 90%;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+.prepay p {
+  font-size: 13px;
+}
+.prepay b {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.bill,
+.actions,
+.orderHeading,
+.pair,
+.dispatchControls section > b,
+.dispatchConfig h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bill {
+  justify-content: space-between;
+  margin: 8px 0;
+  font-size: 14px;
+  align-items: flex-start;
+}
+.bill b {
+  white-space: nowrap;
+}
+.bill.grand {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 14px;
+  font-size: 16px;
+}
+button.discard {
+  color: #ac2447;
+  font-size: 13px;
+}
+button.discard:hover {
+  text-decoration: underline;
+}
+/* Order desk */
+.actions {
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+}
+.setupLink {
+  width: 100%;
+  padding: 16px;
+  background: #ebe8ff;
+  border: 1px solid #d9d3ff;
+  color: #442abc;
+  border-radius: 14px;
+  margin-bottom: 18px;
+  justify-content: space-between;
+  text-align: left;
+}
+.pair,
+.dispatchControls,
+.dispatchDetails {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.dispatchConfig,
+.team {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.dispatchConfig:not(form) {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: #fbfaff;
+}
+.dispatchConfig h3 svg {
+  color: var(--violet);
+}
+.dispatchConfig p,
+.dispatchOrder p,
+.team p {
+  color: #626076;
+  line-height: 1.55;
+  font-size: 14px;
+  margin: 0;
+}
+.dispatchConfig select,
+.dispatchControls select,
+.team > input {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  font-size: 14px;
+  border: 1px solid #dbdae5;
+  border-radius: 10px;
+  margin-top: 6px;
+  background: white;
+  height: 48px;
+}
+.dispatchControls select {
+  margin: 0;
+  max-width: 100%;
+}
+.pair input {
+  height: 48px;
+}
+.team > input {
+  max-width: 435px;
+}
+.teamHeader,
+.orderHeading {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 14px;
+}
+.teamHeader small,
+.orderHeading h3 {
+  margin-top: 6px;
+}
+.teamEmpty {
+  text-align: center;
+  padding: 42px 20px;
+}
+.teamEmpty > svg,
+.initials {
+  background: #eeebff;
+  color: var(--violet);
+}
+.teamEmpty > svg {
+  margin: 0 auto 14px;
+  padding: 12px;
+}
+.teamEmpty p {
+  margin-top: 6px;
+}
+.partnerList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(275px, 100%), 1fr));
+  gap: 16px;
+}
+.partner {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.initials {
+  font-weight: 800;
+  font-size: 19px;
+}
+.partner > button,
+.partner > a {
+  justify-self: start;
+}
+.partner > button {
+  color: var(--violet);
+}
+.partner > .row:last-child {
+  padding-top: 16px;
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.available,
+.off,
+.pill.Payment,
+.pill.Awaiting {
+  font-weight: 750;
+  border-radius: 20px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+.available {
+  color: #087255;
+  background: #ddf8ee;
+}
+.off {
+  color: #69657b;
+  background: #f2f1f7;
+}
+.pill.Payment,
+.pill.Awaiting {
+  background: #fff1d7;
+  color: #884a0c;
+}
+.dispatchOrder {
+  margin-bottom: 18px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.dispatchOrder small {
+  display: block;
+  font-size: 13px;
+}
+.orderHeading {
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--border);
+}
+.dispatchDetails {
+  padding: 18px 0;
+  gap: 32px;
+}
+.dispatchDetails p {
+  margin: 6px 0 16px;
+}
+.dispatchDetails .bill:first-child {
+  margin-top: 0;
+}
+.paymentMeta,
+.reviewPay {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #f5f5fa;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.paymentMeta span,
+.reviewPay span {
+  color: #5a5772;
+  margin-left: 8px;
+}
+.reviewPay {
+  background: #fff6e6;
+  font-size: 14px;
+}
+.reviewPay p {
+  margin: 10px 0;
+}
+.dispatchControls {
+  margin-top: 14px;
+}
+.dispatchControls section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-content: start;
+  justify-items: start;
+  background: #f8f8fc;
+  border-radius: 14px;
+  padding: 18px;
+}
+.dispatchControls section > b {
+  font-size: 15px;
+}
+.dispatchControls section > b svg {
+  color: var(--violet);
+}
+.etaBox form {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: end;
+  gap: 10px;
+  width: 100%;
+}
+.etaBox label {
+  flex: 1;
+  min-width: min(100%, 195px);
+  font-size: 13px;
+}
+.etaBox input {
+  height: 42px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px;
+  font-size: 14px;
+}
+.etaBox .soft,
+.soft {
+  border: 1px solid #dbd6f3;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: white;
+  color: #4829b7;
+  font-size: 13px;
+  font-weight: 750;
+}
+.soft:hover {
+  background: #f0edff;
+}
+.fulfil {
+  margin-top: 20px;
+}
+.fulfil .discard {
+  margin-left: auto;
+}
+@media (max-width: 800px) {
+  .pair,
+  .dispatchDetails,
+  .dispatchControls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+  }
+  .dispatchConfig:not(form),
+  .dispatchControls section {
+    padding: 14px;
+  }
+  .dispatchOrder .grand {
+    margin-bottom: 0;
+  }
+  .fulfil .discard {
+    margin: 0;
+  }
+  .welcomeGift:not(.compactGift) {
+    gap: 10px;
+    padding: 15px;
+  }
+  .welcomeGift b {
+    font-size: 16px;
+  }
+  .welcomeGift span {
+    font-size: 12px;
+  }
+  .giftIcon {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+  }
+  .giftIcon svg {
+    width: 22px;
+    height: 22px;
+  }
+  .welcomeGift button {
+    font-size: 13px;
+    padding: 10px;
+  }
+}
+@media (max-width: 700px) {
+  .sidebar .adminnav {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .sidebar .adminnav button {
+    font-size: clamp(8px, 2.32vw, 12px);
+    gap: 6px;
+    padding: 10px 0;
+  }
+}
+@media (max-width: 550px) {
+  .welcomeGift:not(.compactGift) {
+    margin-top: 15px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+  .welcomeGift button {
+    grid-column: 1/-1;
+    width: 100%;
+  }
+  .giftChoice,
+  .arrival,
+  .assigned {
+    padding: 12px;
+    gap: 9px;
+  }
+  .giftChoice > svg,
+  .assigned > svg {
+    display: none;
+  }
+  .stages {
+    font-size: 10px;
+  }
+  .statusBox {
+    padding: 15px;
+  }
+  .paymentMeta span,
+  .reviewPay span {
+    display: block;
+    margin: 3px 0;
+  }
+  .dispatchOrder .actions .dark,
+  .fulfil .soft,
+  .fulfil .discard {
+    width: 100%;
+  }
+  .bill {
+    font-size: 13px;
+  }
+}
+.liveDelivery {
+  padding: 14px 0;
+  background: #f4f2ff;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #312761;
+  overflow-wrap: anywhere;
+}
+.liveDelivery > .wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  flex-wrap: wrap;
+}
+.liveDelivery span {
+  color: #62599a;
+  font-size: 12px;
+}
+.liveDelivery a {
+  color: #116747;
+  max-width: 100%;
+}
+.liveDelivery svg {
+  width: 16px;
+  height: 16px;
+}

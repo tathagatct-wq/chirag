@@ -84,6 +84,8 @@ const collection = [
 
 function upgrade(s) {
   s.enquiries ??= [];
+  s.giftClaims ??= {};
+  s.riders ??= [];
   s.settings ??= {
     address: "Karol Bagh, New Delhi",
     email: "",

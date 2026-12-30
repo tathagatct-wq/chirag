@@ -24,6 +24,8 @@ test(
         ...process.env,
         NODE_ENV: "test",
         OTP_PREVIEW: "1",
+        ADMIN_PASSWORD: "test-admin",
+        OSRM_BASE_URL: "",
         DEMO: "1",
         PORT: String(port),
       },
@@ -139,10 +141,120 @@ test(
     };
     await b("order", order, 400);
     await a("order", { ...order, payment: "online" }, 400);
-    await a("order", order);
+    await a("order", { ...order, payment: "cod" }, 400);
+    const admin = browser();
+    await admin("login", { password: "test-admin" });
+    const shop = (await admin("shop")).settings;
+    assert.equal(me.gift, "available");
+    const checkout = {
+      ...order,
+      total: product.price - 99 + (product.price < 999 ? 59 : 0),
+      payment: "upi",
+      gift: true,
+    };
+    await a("order", checkout, 409);
+    await admin("admin/settings", {
+      ...shop,
+      upi: "shop@test",
+      payee: "Demo shop",
+      lat: "28.65",
+      lng: "77.15",
+    });
+    assert.equal((await a("shop")).settings.upi, undefined);
+    await a("order", checkout, 409);
+    await a("customer/claim", {});
+    assert.equal((await a("customer/me")).gift, "claimed");
+    await a("order", { ...checkout, total: 1 }, 409);
+    const first = await a("order", checkout);
+    assert.equal(first.status, "Awaiting payment");
+    assert.equal(first.discount, 99);
+    await a("order", checkout, 409);
+    await b("customer/payment", { id: first.id, action: "cancel" }, 404);
+    await a("customer/payment", { id: first.id, action: "cancel" });
+    assert.equal((await a("customer/me")).gift, "claimed");
+    assert.equal((await a("shop")).products[0].stock, product.stock);
+    const { id } = await a("order", checkout);
+    await admin("admin/status", { id, status: "Shipped" }, 409);
+    const reference = "123456789012";
+    await a("customer/payment", { id, reference: "123" }, 400);
+    const review = await a("customer/payment", { id, reference });
+    assert.equal(review.status, "Payment review");
+    await a("customer/payment", { id, reference }, 409);
+    await admin("admin/status", { id, status: "Shipped" }, 409);
+    await b(
+      "admin/payment",
+      { id, reference, amount: checkout.total, action: "approve" },
+      401,
+    );
+    await admin("admin/payment", {
+      id,
+      reference,
+      amount: checkout.total,
+      action: "approve",
+    });
+    await admin(
+      "admin/payment",
+      { id, reference, amount: checkout.total, action: "approve" },
+      409,
+    );
+    await a("customer/claim", {}, 409);
+    await a("order", checkout, 409);
+    await admin("admin/rider", { name: "Test partner", phone: "9000000005" });
+    const [partner] = await admin("admin/riders");
+    await admin("admin/assign", { id, riderId: partner.id });
+    await admin("admin/rider", { id: partner.id, action: "delete" }, 409);
+    const eta = await admin("admin/route", { id });
+    assert.ok(eta.km > 0 && eta.at > Date.now());
+    await admin("admin/eta", { id, at: Date.now() + 3600000 });
+    await b("track", { id, phone: "9000000999" }, 404);
+    const track = await b("track", { id, phone });
+    assert.equal(track.rider.phone, partner.phone);
+    assert.equal(
+      (await a("customer/active")).orders[0].rider.name,
+      partner.name,
+    );
+    assert.deepEqual((await b("customer/active")).orders, []);
+    assert.ok(track.eta);
+    for (const key of [
+      "address",
+      "pin",
+      "reference",
+      "location",
+      "customerId",
+      "upi",
+      "payee",
+      "phone",
+    ])
+      assert.equal(track[key], undefined);
+    await admin("admin/rider", {
+      id: partner.id,
+      name: "Updated name",
+      phone: "9000000005",
+      available: false,
+    });
+    assert.equal((await a("track", { id })).rider.name, "Updated name");
+    await admin("admin/status", { id, status: "Shipped" });
+    await admin("admin/status", { id, status: "Delivered" });
+    assert.equal((await a("track", { id })).rider, null);
+    assert.deepEqual((await a("customer/active")).orders, []);
+    await admin("admin/rider", { id: partner.id, action: "delete" });
+    assert.deepEqual(await admin("admin/riders"), []);
+    const next = await a("order", {
+      ...checkout,
+      gift: false,
+      total: checkout.total + 99,
+    });
+    await a("customer/payment", { id: next.id, reference }, 409);
+    await a("customer/payment", { id: next.id, reference: "000000000001" });
+    await admin("admin/payment", {
+      id: next.id,
+      action: "reject",
+      reference: "000000000001",
+    });
+    assert.equal((await a("shop")).products[0].stock, product.stock - 1);
     await a("customer/address", { action: "remove", id: selected });
     assert.deepEqual(await b("customer/orders"), []);
-    const [record] = await a("customer/orders");
+    const record = (await a("customer/orders")).find((o) => o.id === id);
     assert.equal(record.address, address.address);
     assert.deepEqual(record.location, address.location);
     await a("logout", {});

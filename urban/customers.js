@@ -193,6 +193,11 @@ async function rotate(req, user) {
 }
 async function accounts(pool, api, transact) {
   const store = await repository(pool);
+  const { tracking, giftFor } = require("./fulfilment");
+  const customerView = async (u) => ({
+    ...view(u),
+    gift: await transact((s) => giftFor(s, u.id)),
+  });
   async function current(req) {
     const user =
       req.session.customerId && (await store.get("id", req.session.customerId));
@@ -268,7 +273,7 @@ async function accounts(pool, api, transact) {
     };
     await store.insert(u);
     await rotate(req, u);
-    return view(u);
+    return customerView(u);
   });
   api("post", "customer/login", async (b, req) => {
     throttle(req.ip + "|" + req.path);
@@ -290,12 +295,12 @@ async function accounts(pool, api, transact) {
       401,
     );
     await rotate(req, u);
-    return view(u);
+    return customerView(u);
   });
   api("get", "customer/me", async (_, req) => {
     if (!req.session.customerId) return null;
     try {
-      return view(await current(req));
+      return customerView(await current(req));
     } catch (err) {
       if (err.codeHttp !== 401) throw err;
       delete req.session.customerId;
@@ -305,14 +310,18 @@ async function accounts(pool, api, transact) {
   });
   api("get", "customer/orders", async (_, req) => {
     const u = await current(req);
-    return transact((s) => s.orders.filter((o) => o.customerId === u.id));
+    return transact((s) =>
+      s.orders
+        .filter((o) => o.customerId === u.id)
+        .map((o) => tracking(s, o, true)),
+    );
   });
   api("post", "customer/profile", async (b, req) => {
     const u = await current(req);
     u.profile.name = clean(b.name, 80, 2);
     u.profile.photo = photo(b.photo);
     await store.update(u);
-    return view(u);
+    return customerView(u);
   });
   api("post", "customer/address", async (b, req) => {
     const u = await current(req),
@@ -341,14 +350,15 @@ async function accounts(pool, api, transact) {
       selected = a.id;
     }
     await store.update(u);
-    return { customer: view(u), selected };
+    return { customer: await customerView(u), selected };
   });
-  return async (req, addressId) => {
+  const deliveryFor = async (req, addressId) => {
     const u = await current(req);
     const a = u.profile.addresses.find((a) => a.id === addressId);
     requireValue(a, "Select a saved delivery address.");
     const { name, phone, address, pin, location } = a;
     return { customerId: u.id, name, phone, address, pin, location };
   };
+  return { current, deliveryFor };
 }
 module.exports = accounts;

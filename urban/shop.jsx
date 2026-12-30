@@ -1,5 +1,6 @@
 import { Pricing, discount } from "./pricing";
 import { Auth, Account } from "./account";
+import { ActiveOrders, Welcome, GiftChoice, OrderView } from "./order";
 import Admin from "./admin";
 import {
   Header,
@@ -22,7 +23,6 @@ import {
   Minus,
   Trash2,
   SlidersHorizontal,
-  Check,
 } from "lucide-react";
 const money = (n) => "₹" + n.toLocaleString("en-IN");
 async function api(path, data) {
@@ -51,6 +51,8 @@ function Store() {
     [admin, A] = state(false),
     [customer, setCustomer] = state(null),
     [orders, O] = state([]),
+    [riders, setRiders] = state([]),
+    [useGift, setUseGift] = state(true),
     [tickets, T] = state([]),
     [settings, Settings] = state(null),
     [verification, setVerification] = state({}),
@@ -77,14 +79,17 @@ function Store() {
     P(v.products);
     A(v.admin);
     if (!v.admin) {
+      setRiders([]);
       O([]);
       T([]);
     }
     if (v.admin && location.hash === "#admin") {
-      const [orders, tickets] = await Promise.all([
+      const [orders, tickets, team] = await Promise.all([
         api("admin/orders"),
         api("admin/enquiries"),
+        api("admin/riders"),
       ]);
+      setRiders(team);
       O(orders);
       T(tickets);
     }
@@ -135,7 +140,10 @@ function Store() {
     lines = products.filter((p) => bag[p.id]),
     count = lines.reduce((n, p) => n + bag[p.id], 0),
     sum = lines.reduce((n, p) => n + p.price * bag[p.id], 0),
-    fee = sum >= 999 ? 0 : 59;
+    fee = sum >= 999 ? 0 : 59,
+    applied = customer?.gift === "claimed" && useGift,
+    giftAmount = applied ? Math.min(99, sum) : 0,
+    total = sum + fee - giftAmount;
   const list = products.filter(
     (p) =>
       (cat === "All" ||
@@ -222,12 +230,14 @@ function Store() {
     run(async () => {
       const order = await api("order", {
         addressId,
-        payment: "cod",
+        payment: "upi",
+        gift: applied,
+        total,
         items: lines.map((p) => ({ id: p.id, price: p.price, qty: bag[p.id] })),
       });
       B({});
       R(order);
-      open("Order placed");
+      open("Order status");
       await load();
     });
   }
@@ -236,6 +246,7 @@ function Store() {
       await api("logout", {});
       setCustomer(null);
       A(false);
+      setRiders([]);
       O([]);
       T([]);
       B({});
@@ -244,7 +255,21 @@ function Store() {
       open();
     });
   }
+  function claim() {
+    run(async () => {
+      const data = await api("customer/claim", {});
+      setCustomer((v) => ({ ...v, ...data }));
+      setUseGift(true);
+    });
+  }
+  const welcomeProps = { customer, claim, open, busy, browse };
   const accountProps = {
+    welcome: <Welcome {...welcomeProps} compact />,
+    upiReady: !!(settings?.upiReady || settings?.upi),
+    track: (o) => {
+      R(o);
+      open("Order status");
+    },
     customer,
     setCustomer,
     api,
@@ -338,6 +363,7 @@ function Store() {
             products,
             admin,
             orders,
+            riders,
             tickets,
             open,
             submit,
@@ -350,6 +376,7 @@ function Store() {
               run(async () => {
                 await api("logout", {});
                 A(false);
+                setRiders([]);
                 O([]);
                 T([]);
               }),
@@ -372,9 +399,17 @@ function Store() {
           />
           <main>
             {!modal && error}
+            {!modal && customer && (
+              <ActiveOrders
+                key={customer.id}
+                {...{ customer, setCustomer, api, run, busy }}
+                track={accountProps.track}
+              />
+            )}
             {!q && cat === "All" && (
               <>
                 <Hero browse={browse} />
+                <Welcome {...welcomeProps} />
                 <Slider
                   items={picks}
                   card={card}
@@ -463,11 +498,14 @@ function Store() {
             {modal === "Sign in" && (
               <Auth
                 verification={verification}
+                signupFirst={!!item.signup}
                 {...accountProps}
                 checkout={item.checkout}
                 onSuccess={(me) => {
+                  setUseGift(true);
                   setCustomer(me);
                   A(false);
+                  setRiders([]);
                   O([]);
                   T([]);
                   open(item.checkout ? "Checkout" : "My account");
@@ -535,9 +573,11 @@ function Store() {
             )}
             {modal === "Shipping & payment" && (
               <p>
-                Cash on delivery. Delivery costs ₹59 for orders below ₹999 and
-                is free from ₹999. Save the order ID shown after checkout to
-                track your order.
+                You can pay online via UPI. We accept prepaid orders only. We
+                confirm your order after verifying payment. Delivery costs ₹59
+                for orders below ₹999 before gift discounts and is free from
+                ₹999. Save the order ID shown after checkout to track your
+                order.
               </p>
             )}
             {modal === "Privacy" && (
@@ -545,11 +585,13 @@ function Store() {
                 We store account identifiers, your profile photo if added and
                 saved delivery addresses. A location pin is optional. When
                 included in an order it stays with that order, even after you
-                change your address. We store the contact details and messages
-                you submit to respond to enquiries. Order details, including the
-                delivery address, are stored to fulfil and track orders. This
-                browser stores your bag and wishlist. Contact the store to
-                request a correction or deletion.
+                change your address. The shop may use a map or routing provider
+                to calculate delivery times using your pin. We keep payment
+                references for verification. We store the contact details and
+                messages you submit to respond to enquiries. Order details,
+                including the delivery address, are stored to fulfil and track
+                orders. This browser stores your bag and wishlist. Contact the
+                store to request a correction or deletion.
               </p>
             )}
             {modal === "Returns & cancellations" && (
@@ -712,11 +754,23 @@ function Store() {
                     on these items
                   </p>
                 )}
+                <GiftChoice
+                  {...{ customer, claim, busy }}
+                  enabled={applied}
+                  setEnabled={setUseGift}
+                  amount={giftAmount}
+                />
+                {giftAmount > 0 && (
+                  <p className="row">
+                    <b>Welcome gift</b>
+                    <b className="accent">−{money(giftAmount)}</b>
+                  </p>
+                )}
                 <p className="row">
                   Delivery <span>{fee ? money(fee) : "Free"}</span>
                 </p>
                 <h3 className="row">
-                  Total <span>{money(sum + fee)}</span>
+                  Total <span>{money(total)}</span>
                 </h3>
                 {modal === "Your bag" ? (
                   <button
@@ -734,7 +788,7 @@ function Store() {
                     {...accountProps}
                     checkout
                     place={place}
-                    total={money(sum + fee)}
+                    total={money(total)}
                   />
                 ) : (
                   <button
@@ -748,10 +802,17 @@ function Store() {
             )}
             {modal === "Track order" && (
               <form
-                onSubmit={submit("track", (v) => {
-                  R(v);
-                  open("Order status");
-                })}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = Object.fromEntries(
+                    new FormData(e.currentTarget),
+                  );
+                  run(async () => {
+                    const v = await api("track", data);
+                    R(v);
+                    open("Order status", { phone: data.phone });
+                  });
+                }}
               >
                 <input name="id" placeholder="Order ID" required />
                 {phone}
@@ -760,21 +821,13 @@ function Store() {
                 </button>
               </form>
             )}
-            {["Order placed", "Order status"].includes(modal) && (
-              <>
-                <Check />
-                <h3>{result.status || "Thanks for your order!"}</h3>
-                <p>
-                  Order ID <strong>{result.id}</strong>
-                </p>
-                <p>Keep this ID to track your order with your mobile number.</p>
-                {result.lines?.map((l) => (
-                  <p key={l.id}>
-                    {l.name} × {l.qty}
-                  </p>
-                ))}
-                <strong>{money(result.total)} · Cash on delivery</strong>
-              </>
+            {modal === "Order status" && result && (
+              <OrderView
+                key={result.id}
+                initial={result}
+                phone={item.phone}
+                {...{ api, busy, run, load, settings, open }}
+              />
             )}
             {modal.endsWith("product") && (
               <form onSubmit={submit("admin/product", () => open())}>

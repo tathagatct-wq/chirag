@@ -1,7 +1,8 @@
 import { discount } from "./pricing";
-import { MapLink } from "./account";
+import { AdminOrder, Team, DispatchSettings } from "./delivery";
 import React, { useState, useEffect } from "react";
 import {
+  Bike,
   LayoutDashboard,
   ShoppingBag,
   Package,
@@ -27,10 +28,19 @@ const screens = {
   Overview: LayoutDashboard,
   Products: Package,
   Orders: ShoppingBag,
+  Delivery: Bike,
   Enquiries: Mail,
   "Store settings": Settings2,
 };
-const statuses = ["Placed", "Packed", "Shipped", "Delivered", "Cancelled"];
+const statuses = [
+  "Awaiting payment",
+  "Payment review",
+  "Placed",
+  "Packed",
+  "Shipped",
+  "Delivered",
+  "Cancelled",
+];
 const progress = ["New", "In progress", "Resolved"];
 const time = (d) =>
   new Date(d).toLocaleString("en-IN", {
@@ -82,8 +92,10 @@ function Performance({ orders, go, F }) {
     };
   });
   for (const o of orders)
-    if (o.status !== "Cancelled") {
-      const d = days.find((d) => d.date === day.format(new Date(o.date)));
+    if (["Placed", "Packed", "Shipped", "Delivered"].includes(o.status)) {
+      const d = days.find(
+        (d) => d.date === day.format(new Date(o.paidAt || o.date)),
+      );
       if (d) d.value += o.total;
     }
   const peak = Math.max(1, ...days.map((d) => d.value));
@@ -170,6 +182,7 @@ function VerificationStatus({ api }) {
 export default function Admin({
   products,
   orders,
+  riders,
   tickets,
   settings,
   admin,
@@ -186,6 +199,7 @@ export default function Admin({
     [q, Q] = useState(""),
     [filter, F] = useState("All"),
     [message, notify] = useState("");
+  const reviews = orders.filter((o) => o.status === "Payment review").length;
   const unread = tickets.filter((t) => t.status === "New").length;
   function go(v) {
     Q("");
@@ -194,10 +208,19 @@ export default function Admin({
     set(v);
     window.scrollTo(0, 0);
   }
-  function change(path, data, msg) {
+  function change(path, data, msg, after) {
     run(async () => {
       await api("admin/" + path, data);
       await load();
+      if (
+        path === "payment" &&
+        data.action === "approve" &&
+        filter === "Payment review"
+      ) {
+        F("All");
+        Q(data.id);
+      }
+      after?.();
       notify(msg);
     });
   }
@@ -249,7 +272,14 @@ export default function Admin({
       "Orders",
       "Delivered",
     ],
-    [ShoppingBag, "Orders", orders.length, "Orders"],
+    [
+      ShoppingBag,
+      "Confirmed orders",
+      orders.filter((o) =>
+        ["Placed", "Packed", "Shipped", "Delivered"].includes(o.status),
+      ).length,
+      "Orders",
+    ],
     [Package, "Products", products.length, "Products"],
     [Mail, "New enquiries", unread, "Enquiries", "New"],
   ];
@@ -276,6 +306,10 @@ export default function Admin({
         p.message,
         p.id,
         p.address,
+        p.reference,
+        ...(["Placed", "Packed", "Shipped"].includes(p.status)
+          ? [p.riderId, riders.find((r) => r.id === p.riderId)?.name]
+          : []),
         ...(p.lines || []).map((l) => l.name),
       ]
         .join(" ")
@@ -303,6 +337,7 @@ export default function Admin({
                   s
                 )}
               </span>
+              {s === "Orders" && reviews > 0 && <b>{reviews}</b>}
               {s === "Enquiries" && unread > 0 && <b>{unread}</b>}
             </button>
           ))}
@@ -351,6 +386,23 @@ export default function Admin({
             <Check />
             {message}
           </div>
+        )}
+        {page === "Overview" && !settings.upi && (
+          <button className="setupLink" onClick={() => go("Store settings")}>
+            Set up your UPI ID to enable checkout <ArrowUpRight />
+          </button>
+        )}
+        {page === "Overview" && reviews > 0 && (
+          <button
+            className="setupLink"
+            onClick={() => {
+              go("Orders");
+              F("Payment review");
+            }}
+          >
+            UPI payments awaiting review · {reviews}
+            <ArrowUpRight />
+          </button>
         )}
         {page === "Overview" ? (
           <>
@@ -423,7 +475,9 @@ export default function Admin({
                       <span>
                         {o.name}
                         <small>
-                          {o.image ? o.category : o.message || "#" + o.id}
+                          {o.image
+                            ? o.category
+                            : o.message || o.status + " · #" + o.id}
                         </small>
                       </span>
                       {o.image ? (
@@ -439,6 +493,14 @@ export default function Admin({
               ))}
             </div>
           </>
+        ) : page === "Delivery" ? (
+          <Team
+            {...{ riders, orders, busy, change }}
+            showJobs={(id) => {
+              go("Orders");
+              Q(id);
+            }}
+          />
         ) : page === "Store settings" ? (
           <form
             className="panel settings"
@@ -446,6 +508,7 @@ export default function Admin({
               notify("Store details saved"),
             )}
           >
+            <DispatchSettings settings={settings} />
             <VerificationStatus api={api} />
             <h3>Contact & store information</h3>
             <p>
@@ -574,65 +637,56 @@ export default function Admin({
                 ))}
               </section>
             ) : (
-              rows.map((o) => (
-                <section key={o.id} className="panel entry">
-                  <div className="row">
-                    <h3>{o.name}</h3>
-                    <Pill value={o.status} />
-                  </div>
-                  <small>
-                    <Clock3 />
-                    {time(o.date)} · {o.source || "COD"} · #{o.id}
-                  </small>
-                  {o.lines ? (
-                    <>
-                      <p>
-                        {o.address} – {o.pin}
-                      </p>
-                      <MapLink point={o.location} />
-                      {o.lines.map((l) => (
-                        <div className="row" key={l.id}>
-                          {l.qty} × {l.name}
-                          <span>{money(l.price * l.qty)}</span>
-                        </div>
-                      ))}
-                      <h3>Total · {money(o.total)}</h3>
-                    </>
-                  ) : (
+              rows.map((o) =>
+                o.lines ? (
+                  <AdminOrder
+                    key={o.id}
+                    {...{ o, riders, api, run, busy, change, settings, go }}
+                  />
+                ) : (
+                  <section key={o.id} className="panel entry">
+                    <div className="row">
+                      <h3>{o.name}</h3>
+                      <Pill value={o.status} />
+                    </div>
+                    <small>
+                      <Clock3 />
+                      {time(o.date)} · {o.source || "Contact"} · #{o.id}
+                    </small>
                     <p className="message">{o.message}</p>
-                  )}
-                  <div className="row entryfoot">
-                    <a href={"tel:" + o.phone}>
-                      <Phone />
-                      {o.phone}
-                    </a>
-                    {o.email && (
-                      <a href={"mailto:" + o.email}>
-                        <Mail />
-                        {o.email}
+                    <div className="row entryfoot">
+                      <a href={"tel:" + o.phone}>
+                        <Phone />
+                        {o.phone}
                       </a>
-                    )}
-                    <select
-                      aria-label="Status"
-                      disabled={busy || statuses.indexOf(o.status) > 2}
-                      value={o.status}
-                      onChange={(e) => {
-                        const status = e.target.value;
-                        if (!o.lines || confirm("Mark order " + status + "?"))
+                      {o.email && (
+                        <a href={"mailto:" + o.email}>
+                          <Mail />
+                          {o.email}
+                        </a>
+                      )}
+                      <select
+                        aria-label="Status"
+                        disabled={busy}
+                        value={o.status}
+                        onChange={(e) => {
+                          const status = e.target.value;
+
                           change(
-                            o.lines ? "status" : "enquiry",
+                            "enquiry",
                             { id: o.id, status },
                             "Status updated",
                           );
-                      }}
-                    >
-                      {(o.lines ? statuses : progress).map((v) => (
-                        <option key={v}>{v}</option>
-                      ))}
-                    </select>
-                  </div>
-                </section>
-              ))
+                        }}
+                      >
+                        {progress.map((v) => (
+                          <option key={v}>{v}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </section>
+                ),
+              )
             )}
           </>
         )}
